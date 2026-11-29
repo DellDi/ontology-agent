@@ -449,8 +449,8 @@ paths:
         '422': { description: Required canonical product is absent or no longer published, content: { application/json: { schema: { $ref: './schemas/error.schema.json' } } } }
   /api/analysis/sessions/{sessionId}/application-renames/latest:
     get:
-      summary: Reopen the latest rename for an authorized application in this session and data version
-      description: Reads the saved action for the current bound owner without calling the source writer.
+      summary: Reopen the latest rename for an authorized application and execution
+      description: Validates the requested data version and current owner scope, then finds the saved action for this execution and application across published data versions. Does not call the source writer.
       security: [{ cookieAuth: [] }]
       parameters:
         - { name: sessionId, in: path, required: true, schema: { type: string, minLength: 1 } }
@@ -498,7 +498,7 @@ paths:
   /api/analysis/sessions/{sessionId}/application-renames/{actionId}/confirm:
     post:
       summary: Confirm or check a prepared application rename
-      description: Accepts the action ID only. The server rechecks identity, target, and the saved source precondition. On outcome recovery it checks the intended name before attempting another update.
+      description: Accepts the action ID only. The server rechecks identity and target using current published facts under the saved execution scope. The source comparison uses the precondition captured at preparation. On outcome recovery it checks the intended name before attempting another update.
       security: [{ cookieAuth: [] }]
       parameters:
         - { name: sessionId, in: path, required: true, schema: { type: string, minLength: 1 } }

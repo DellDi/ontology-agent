@@ -132,6 +132,17 @@ public class EasyVObjectReadService {
   @Transactional(readOnly = true)
   public Result read(String sessionId, AuthSession viewer, Request request) {
     validateRequest(request);
+    return readInExecution(sessionId, viewer, request);
+  }
+
+  /** The saved action supplies the execution and app ID. Authorization uses the current published facts. */
+  @Transactional(readOnly = true)
+  public Result readApplicationForAction(String sessionId, AuthSession viewer, String executionId, String appId) {
+    return readInExecution(sessionId, viewer, new Request(executionId, null, EasyVOntologyModel.APPLICATION.key(),
+        appId, null, List.of(), List.of(), 1, 0));
+  }
+
+  private Result readInExecution(String sessionId, AuthSession viewer, Request request) {
     sessions.requireOwned(sessionId, viewer);
     var snapshot = executions.findJavaSnapshot(sessionId, request.executionId(), viewer.userId())
         .orElseThrow(() -> new BackendException("EXECUTION_NOT_FOUND", "执行快照不存在或无权访问。"));
@@ -147,7 +158,7 @@ public class EasyVObjectReadService {
         EasyVGenerationOntology.TIME_KEY, ontologies.published(binding.ontologyVersionId()));
     var latest = datasets.latestFrozen(EasyVGenerationOntology.REQUIRED_DATA_PRODUCT_KEYS)
         .orElseThrow(() -> new BackendException("DATASET_VERSION_SET_NOT_PUBLISHED", "当前尚无完整发布的 EasyV 数据。"));
-    if (!request.datasetVersionSetId().equals(snapshot.datasetVersionSetId())
+    if (request.datasetVersionSetId() != null && !request.datasetVersionSetId().equals(snapshot.datasetVersionSetId())
         && !request.datasetVersionSetId().equals(latest.publicationId())) {
       throw new BackendException("OBJECT_VERSION_MISMATCH", "对象请求既不属于来源分析，也不属于当前数据版本。请重新打开对象。");
     }

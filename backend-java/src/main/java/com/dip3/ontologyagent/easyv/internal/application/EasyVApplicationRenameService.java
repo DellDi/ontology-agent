@@ -55,7 +55,7 @@ public class EasyVApplicationRenameService {
     validateTarget(execution, dataset, appId);
     var target = authorize(session, viewer, execution, dataset, appId);
     return actions.latestMatching(TYPE, session, viewer.userId(), Map.of(
-        "executionId", execution, "datasetVersionSetId", dataset, "target", target))
+        "executionId", execution, "target", target))
         .map(action -> view(action, payload(action)));
   }
 
@@ -89,7 +89,9 @@ public class EasyVApplicationRenameService {
     sessions.requireOwned(session, viewer);
     var action = actions.require(TYPE, actionId, session, viewer.userId());
     var saved = payload(action);
-    var target = authorize(session, viewer, saved.executionId(), saved.datasetVersionSetId(), saved.target().appId());
+    var current = scopes.executionPrincipal(viewer);
+    String appId = saved.target().appId();
+    var target = owner(current, appId, objects.readApplicationForAction(session, current, saved.executionId(), appId));
     if (!target.equals(saved.target())) throw new BackendException("ACTION_TARGET_FORBIDDEN", "应用归属已变化，请重新准备。");
     var confirmed = actions.confirm(TYPE, action, recovery -> EasyVActionOutcome.evaluate(() -> {
       String observed = source.apply(target, saved.preview(), recovery);
@@ -112,7 +114,11 @@ public class EasyVApplicationRenameService {
     var current = scopes.executionPrincipal(viewer);
     var query = new EasyVObjectReadService.Request(execution, dataset, EasyVOntologyModel.APPLICATION.key(),
         appId, null, List.of(), List.of(), 1, 0);
-    var rows = objects.read(session, current, query).page().rows();
+    return owner(current, appId, objects.read(session, current, query));
+  }
+
+  private Target owner(AuthSession current, String appId, EasyVObjectReadService.Result result) {
+    var rows = result.page().rows();
     String user = scopes.editingUser(current)
         .orElseThrow(() -> new BackendException("EASYV_USER_BINDING_REQUIRED", "请先绑定实际 EasyV 编辑用户。"));
     if (rows.size() != 1) throw forbidden();
