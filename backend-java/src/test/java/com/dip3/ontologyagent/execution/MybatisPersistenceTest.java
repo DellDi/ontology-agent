@@ -205,7 +205,7 @@ class MybatisPersistenceTest {
     }
 
     @Test
-    void concurrentPreparationReusesOnePersistedBlockActionAndAllowsReprepareAfterConflict() throws Exception {
+    void blockActionReusesConcurrentPreparationAndFencesExpiredConfirmation() throws Exception {
         String userId = "action-user-" + UUID.randomUUID();
         AuthSession owner = new AuthSession("auth-action", userId, "测试用户",
                 new AccessScope("org-action", List.of(), List.of(), List.of("analyst")), Instant.MAX);
@@ -228,13 +228,21 @@ class MybatisPersistenceTest {
         }
         assertEquals(1, jdbc.queryForObject("select count(*) from platform.easyv_block_actions where invocation_id=?",
                 Integer.class, invocation));
-        assertTrue(blockActions.claim(first.id()));
-        assertFalse(blockActions.claim(first.id()));
-        blockActions.finish(first.id(), "conflict", Map.of(), "源前态已变更");
+        Instant firstClaim = blockActions.claim(first.id()).orElseThrow();
+        assertTrue(blockActions.claim(first.id()).isEmpty());
+        blockActions.finish(first.id(), firstClaim, "conflict", Map.of(), "源前态已变更");
         var retry = blockActions.create(session.id(), invocation, userId, Map.of("title", "新的实时预览"));
         assertNotEquals(first.id(), retry.id());
         assertEquals(Map.of("title", "新的实时预览"), retry.prepared());
         assertEquals("conflict", blockActions.require(first.id(), session.id(), userId).status());
+
+        Instant expiredClaim = blockActions.claim(retry.id()).orElseThrow();
+        jdbc.update("update platform.easyv_block_actions set updated_at=now()-interval '61 seconds' where id=?", retry.id());
+        Instant currentClaim = blockActions.claim(retry.id()).orElseThrow();
+        assertEquals("BLOCK_ACTION_STATE_CONFLICT", assertThrows(BackendException.class,
+                () -> blockActions.finish(retry.id(), expiredClaim, "unknown", Map.of(), "过期确认晚到")).code());
+        blockActions.finish(retry.id(), currentClaim, "verified", Map.of("readBack", true), null);
+        assertEquals("verified", blockActions.require(retry.id(), session.id(), userId).status());
     }
 
     @Test

@@ -13,6 +13,6 @@ public interface EasyVBlockActionStore {
   Action create(String session,String invocation,String owner,Map<String,Object> prepared);
   Optional<Action> latest(String session,String invocation,String owner);
   Action require(String id,String session,String owner);
-  boolean claim(String id);
-  void finish(String id,String status,Map<String,Object> result,String error);
+  Optional<Instant> claim(String id);
+  void finish(String id,Instant claimedAt,String status,Map<String,Object> result,String error);
 }

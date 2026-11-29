@@ -618,10 +618,12 @@ class DatabaseMigrationServiceTest {
         var store=new com.dip3.ontologyagent.easyv.internal.adapter.out.postgres.EasyVBlockActionPostgresStore(jdbc,new JsonCodec());
         var prepared=java.util.Map.<String,Object>of("source",java.util.Map.of("immutable",true));
         var action=store.create("action-session","proposal","7",prepared);
-        assertTrue(store.claim(action.id()));assertFalse(store.claim(action.id()));
-        store.finish(action.id(),"unknown",java.util.Map.of(),"timeout");
-        assertTrue(store.claim(action.id()));store.finish(action.id(),"verified",java.util.Map.of("readback",true),null);
-        assertFalse(store.claim(action.id()));
+        var firstClaim=store.claim(action.id()).orElseThrow();
+        assertTrue(store.claim(action.id()).isEmpty());
+        store.finish(action.id(),firstClaim,"unknown",java.util.Map.of(),"timeout");
+        var retryClaim=store.claim(action.id()).orElseThrow();
+        store.finish(action.id(),retryClaim,"verified",java.util.Map.of("readback",true),null);
+        assertTrue(store.claim(action.id()).isEmpty());
         assertEquals(4,jdbc.queryForObject("select jsonb_array_length(history) from platform.easyv_block_actions where id=?",Integer.class,action.id()));
         assertEquals(prepared,store.require(action.id(),"action-session","7").prepared());
         assertEquals("verified",store.latest("action-session","proposal","7").orElseThrow().status());

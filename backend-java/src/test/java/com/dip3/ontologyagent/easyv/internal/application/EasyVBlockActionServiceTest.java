@@ -21,6 +21,7 @@ class EasyVBlockActionServiceTest {
   final EasyVScopeResolver scopes=mock(EasyVScopeResolver.class);
   final EasyVBlockActionStore store=mock(EasyVBlockActionStore.class);
   final EasyVBlockActionPort source=mock(EasyVBlockActionPort.class);
+  final Instant claimedAt=Instant.parse("2026-11-29T00:00:00Z");
   final ObjectMapper json=new ObjectMapper();
   final EasyVBlockActionService service=new EasyVBlockActionService(sessions,invocations,objects,identities,scopes,store,source);
   final AuthSession viewer=new AuthSession("cookie","7","用户",new AccessScope("org",List.of(),List.of(),List.of("EASYV_ANALYST")),Instant.MAX);
@@ -104,25 +105,25 @@ class EasyVBlockActionServiceTest {
     var action=preparedAction();
     when(source.apply(eq(prepared),eq("3"),eq("37"),eq("4"))).thenReturn(Map.of("status","verified","prototype",Map.of("after",true)));
     service.confirm("session","action",viewer);
-    verify(store).finish(eq("action"),eq("verified"),anyMap(),isNull());
+    verify(store).finish(eq("action"),eq(claimedAt),eq("verified"),anyMap(),isNull());
     verify(source,times(1)).apply(eq(prepared),eq("3"),eq("37"),eq("4"));
   }
   @Test void interruptedRequestStaysUnknownAndReadbackMismatchCannotReportSuccess() {
     preparedAction();
     when(source.apply(anyMap(),anyString(),anyString(),anyString())).thenThrow(new BackendException("EASYV_ACTION_RESULT_UNKNOWN","连接中断"));
     service.confirm("session","action",viewer);
-    verify(store).finish("action","unknown",Map.of(),"连接中断");
+    verify(store).finish("action",claimedAt,"unknown",Map.of(),"连接中断");
     reset(source,store);preparedAction();
     when(source.apply(anyMap(),anyString(),anyString(),anyString())).thenReturn(Map.of("status","verified","prototype",Map.of("wrong",true)));
     service.confirm("session","action",viewer);
-    verify(store).finish(eq("action"),eq("unknown"),eq(Map.of()),contains("不一致"));
+    verify(store).finish(eq("action"),eq(claimedAt),eq("unknown"),eq(Map.of()),contains("不一致"));
   }
   @Test void repeatedSuccessfulOrBusyConfirmationDoesNotResubmit() {
     var action=preparedAction();
     when(store.require("action","session","7")).thenReturn(new EasyVBlockActionStore.Action(action.id(),action.sessionId(),action.invocationId(),action.owner(),"verified",action.prepared(),Map.of(),null,Instant.now()));
     assertEquals("verified",service.confirm("session","action",viewer).status());
     verify(source,never()).apply(anyMap(),anyString(),anyString(),anyString());
-    when(store.require("action","session","7")).thenReturn(action);when(store.claim("action")).thenReturn(false);
+    when(store.require("action","session","7")).thenReturn(action);when(store.claim("action")).thenReturn(Optional.empty());
     service.confirm("session","action",viewer);
     verify(source,never()).apply(anyMap(),anyString(),anyString(),anyString());
   }
@@ -130,12 +131,22 @@ class EasyVBlockActionServiceTest {
     preparedAction();
     when(source.apply(anyMap(),anyString(),anyString(),anyString())).thenReturn(Map.of("status","applied_context_pending","prototype",Map.of("after",true)));
     service.confirm("session","action",viewer);
-    verify(store).finish(eq("action"),eq("context_pending"),anyMap(),contains("原型已保存"));
+    verify(store).finish(eq("action"),eq(claimedAt),eq("context_pending"),anyMap(),contains("原型已保存"));
+  }
+  @Test void expiredConfirmationDoesNotPersistASecondOutcome() {
+    preparedAction();
+    var result=Map.<String,Object>of("status","verified","prototype",Map.of("after",true));
+    when(source.apply(anyMap(),anyString(),anyString(),anyString())).thenReturn(result);
+    doThrow(new BackendException("BLOCK_ACTION_STATE_CONFLICT","改造结果状态冲突"))
+      .when(store).finish("action",claimedAt,"verified",result,null);
+    assertEquals("BLOCK_ACTION_STATE_CONFLICT",assertThrows(BackendException.class,
+      ()->service.confirm("session","action",viewer)).code());
+    verify(store,never()).finish(eq("action"),eq(claimedAt),eq("unknown"),anyMap(),anyString());
   }
   private EasyVBlockActionStore.Action preparedAction(){
     if(prepared==null)service.prepare("session","execution","invocation",viewer);
     var action=action("prepared",Map.of("executionId","execution","access",access,"source",prepared));
-    when(store.require("action","session","7")).thenReturn(action);when(store.claim("action")).thenReturn(true);return action;
+    when(store.require("action","session","7")).thenReturn(action);when(store.claim("action")).thenReturn(Optional.of(claimedAt));return action;
   }
   private EasyVBlockActionStore.Action action(String status,Map<String,Object> payload){return new EasyVBlockActionStore.Action("action","session","invocation","7",status,payload,Map.of(),null,Instant.now());}
   @SuppressWarnings("unchecked") private Map<String,Object> map(Object value){return json.convertValue(value,Map.class);}

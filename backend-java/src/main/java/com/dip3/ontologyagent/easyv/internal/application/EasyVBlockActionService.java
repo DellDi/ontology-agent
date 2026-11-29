@@ -70,9 +70,13 @@ public class EasyVBlockActionService {
     if(!json.valueToTree(access).equals(json.valueToTree(action.prepared().get("access"))))
       throw new BackendException("BLOCK_ACTION_FORBIDDEN","当前业务身份或目标范围已改变,请重新准备方案。");
     if(action.status().equals("verified")) return view(access,action.invocationId(),evidence,action);
-    if(!store.claim(actionId)) return view(access,action.invocationId(),evidence,store.require(actionId,session,viewer.userId()));
+    var claim=store.claim(actionId);
+    if(claim.isEmpty()) return view(access,action.invocationId(),evidence,store.require(actionId,session,viewer.userId()));
+    Map<String,Object> result;
+    String finalStatus;
+    String detail;
     try {
-      var result=source.apply(map(action.prepared().get("source")),access.get("userId"),access.get("spaceId"),access.get("teamId"));
+      result=source.apply(map(action.prepared().get("source")),access.get("userId"),access.get("spaceId"),access.get("teamId"));
       String status=String.valueOf(result.get("status"));
       if(!Set.of("verified","applied_context_pending").contains(status))
         throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN","EasyV 返回了无法确认的执行状态。");
@@ -80,16 +84,18 @@ public class EasyVBlockActionService {
       var after=map(expected.get("after"));
       if(!json.valueToTree(after.get("prototype")).equals(json.valueToTree(result.get("prototype"))))
         throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN","保存后的原型与确认结果不一致,需核查。");
-      store.finish(actionId,status.equals("verified")?"verified":"context_pending",result,
-          status.equals("verified")?null:"原型已保存,编辑上下文未同步;核查可恢复同一方案的上下文。");
+      finalStatus=status.equals("verified")?"verified":"context_pending";
+      detail=status.equals("verified")?null:"原型已保存,编辑上下文未同步;核查可恢复同一方案的上下文。";
     }catch(BackendException error){
-      String status=switch(error.code()) {
+      finalStatus=switch(error.code()) {
         case "EASYV_ACTION_FORBIDDEN","EASYV_ACTION_NOT_CONFIGURED" -> "failed";
         case "EASYV_ACTION_REJECTED" -> "conflict";
         default -> "unknown";
       };
-      store.finish(actionId,status,Map.of(),error.getMessage());
+      result=Map.of();
+      detail=error.getMessage();
     }
+    store.finish(actionId,claim.get(),finalStatus,result,detail);
     return view(access,action.invocationId(),evidence,store.require(actionId,session,viewer.userId()));
   }
   private Map<String,Object> evidence(String session,String execution,String invocation,AuthSession viewer){
