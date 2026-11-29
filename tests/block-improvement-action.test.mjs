@@ -9,6 +9,7 @@ import confirmRoute from '../src/app/api/analysis/sessions/[sessionId]/block-imp
 import renameClient from '../src/infrastructure/java-backend/application-rename-client.ts';
 import renamePrepareRoute from '../src/app/api/analysis/sessions/[sessionId]/application-renames/prepare/route.ts';
 import renameConfirmRoute from '../src/app/api/analysis/sessions/[sessionId]/application-renames/[actionId]/confirm/route.ts';
+import renameLatestRoute from '../src/app/api/analysis/sessions/[sessionId]/application-renames/latest/route.ts';
 import streamModels from '../src/domain/analysis-execution/stream-models.ts';
 import interactionParts from '../src/application/analysis-interaction/interaction-part-schema.ts';
 const fixture=JSON.parse(await readFile(new URL('../contracts/backend/fixtures/block-improvement-action.json',import.meta.url),'utf8'));
@@ -97,12 +98,17 @@ test('应用改名 | BFF 转发预览，确认只发送动作 ID，并拒绝不�
   assert.deepEqual(await prepared.json(), preview);
   const confirmed = await renameConfirmRoute.POST(new Request(`http://web.local${path}/action/confirm`, { method: 'POST', headers }));
   assert.equal((await confirmed.json()).status, 'verified');
+  const latestPath = `${path}/latest?executionId=exec&datasetVersionSetId=set&appId=app`;
+  const latest = await renameLatestRoute.GET(new Request(`http://web.local${latestPath}`, { headers }));
+  assert.deepEqual(await latest.json(), preview);
   assert.deepEqual(requests, [
     { path: `${path}/prepare`, cookie: headers.cookie, body: JSON.stringify(body) },
     { path: `${path}/action/confirm`, cookie: headers.cookie, body: '' },
+    { path: latestPath, cookie: headers.cookie, body: '' },
   ]);
   await assert.rejects(renameClient.requestApplicationRename(`${backend}${path}/action/confirm`,
     { appId: 'app', name: '新名称', actionId: 'other-action' }), /不一致/);
+  await assert.rejects(renameClient.readLatestApplicationRename(`${backend}${latestPath}`, 'other-app'), /不一致/);
   assert.equal(renameClient.applicationRenameSchema.safeParse({ ...preview, status: 'unknown' }).success, true);
   assert.equal(renameClient.applicationRenameSchema.safeParse({ ...preview, status: 'context_pending' }).success, false);
 });

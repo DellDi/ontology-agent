@@ -36,6 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -119,6 +120,8 @@ class EasyVApplicationRenameIntegrationTest {
     var mvc = MockMvcBuilders.standaloneSetup(new EasyVApplicationRenameController(auth, service))
         .setControllerAdvice(new ApiExceptionHandler()).build();
     String base = "/api/analysis/sessions/" + session + "/application-renames/";
+    var latest = get(base + "latest").param("executionId", "execution").param("datasetVersionSetId", "set").param("appId", app);
+    mvc.perform(latest).andExpect(status().isNoContent()).andExpect(header().string("Cache-Control", "no-store"));
     String request = """
         {"executionId":"execution","datasetVersionSetId":"set","appId":"recovery-app","name":"新应用名","requestId":"abcdefghijklmnopqrstu"}
         """;
@@ -133,12 +136,16 @@ class EasyVApplicationRenameIntegrationTest {
         .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACTION_REQUEST_CONFLICT"));
     when(scopes.editingUser(viewer)).thenReturn(Optional.of("4"));
     mvc.perform(post(base + id + "/confirm")).andExpect(status().isForbidden());
+    mvc.perform(latest).andExpect(status().isForbidden());
     when(scopes.editingUser(viewer)).thenReturn(Optional.of("3"));
     mvc.perform(post(base + id + "/confirm")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("unknown"));
     var committed = live(app);
     assertEquals("新应用名", committed.get("app_name"));
     assertEquals("preserve-task", committed.get("generation_task_id"));
     assertEquals("{\"keep\": true}", committed.get("layout"));
+    mvc.perform(latest).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.actionId").value(id)).andExpect(jsonPath("$.status").value("unknown"));
+    assertEquals(committed, live(app));
     for (int i = 0; i < 2; i++) {
       mvc.perform(post(base + id + "/confirm")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("verified"));
       assertEquals(committed, live(app));

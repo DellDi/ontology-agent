@@ -8,6 +8,7 @@ import com.dip3.ontologyagent.support.BackendException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,15 @@ public class EasyVApplicationRenameController {
   public EasyVApplicationRenameController(CookieSessionAuthenticator auth, EasyVApplicationRenameService renames) {
     this.auth = auth;
     this.renames = renames;
+  }
+
+  @GetMapping("/latest")
+  public ResponseEntity<EasyVApplicationRenameService.View> latest(@PathVariable String sessionId,
+      @RequestParam(required = false) String executionId, @RequestParam(required = false) String datasetVersionSetId,
+      @RequestParam(required = false) String appId, HttpServletRequest request) {
+    return renames.latest(sessionId, viewer(request), executionId, datasetVersionSetId, appId)
+        .map(view -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(view))
+        .orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
   }
 
   @PostMapping(path = "/prepare", consumes = "application/json")

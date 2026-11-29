@@ -20,6 +20,11 @@ public class ActionRuntimeService implements ActionRuntime {
     }
 
     @Override
+    public Optional<Action> latestMatching(String type, String session, String owner, Map<String, Object> preparedIdentity) {
+        return store.latestMatching(type, session, owner, preparedIdentity);
+    }
+
+    @Override
     public Action prepare(Proposal proposal, String session, String owner, Map<String, Object> prepared) {
         return store.create(proposal, session, owner, prepared);
     }

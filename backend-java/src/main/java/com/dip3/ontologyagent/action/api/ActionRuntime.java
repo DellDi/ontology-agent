@@ -26,6 +26,8 @@ public interface ActionRuntime {
 
     Optional<Action> latest(Proposal proposal, String session, String owner);
 
+    Optional<Action> latestMatching(String type, String session, String owner, Map<String, Object> preparedIdentity);
+
     Action prepare(Proposal proposal, String session, String owner, Map<String, Object> prepared);
 
     Action require(String type, String id, String session, String owner);

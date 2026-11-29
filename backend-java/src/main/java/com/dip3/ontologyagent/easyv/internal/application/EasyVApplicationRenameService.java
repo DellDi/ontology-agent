@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -50,11 +51,17 @@ public class EasyVApplicationRenameService {
   public record View(String actionId, String appId, String beforeName, String afterName, String status, String error) {}
   private record Prepared(String executionId, String datasetVersionSetId, Target target, Preview preview) {}
 
+  public Optional<View> latest(String session, AuthSession viewer, String execution, String dataset, String appId) {
+    validateTarget(execution, dataset, appId);
+    var target = authorize(session, viewer, execution, dataset, appId);
+    return actions.latestMatching(TYPE, session, viewer.userId(), Map.of(
+        "executionId", execution, "datasetVersionSetId", dataset, "target", target))
+        .map(action -> view(action, payload(action)));
+  }
+
   public View prepare(String session, AuthSession viewer, Request request) {
-    if (request == null || request.executionId() == null || request.datasetVersionSetId() == null
-        || request.appId() == null || request.appId().isBlank() || request.appId().length() > 128) {
-      throw new BackendException("ACTION_REQUEST_INVALID", "改名请求缺少来源执行、数据版本或应用 ID。");
-    }
+    if (request == null) throw new BackendException("ACTION_REQUEST_INVALID", "缺少改名请求。");
+    validateTarget(request.executionId(), request.datasetVersionSetId(), request.appId());
     String name = request.name() == null ? "" : request.name().strip();
     if (name.isEmpty() || name.codePointCount(0, name.length()) > 255 || name.codePoints().anyMatch(Character::isISOControl)) {
       throw new BackendException("ACTION_NAME_INVALID", "请输入 1 至 255 个字符的应用名称。");
@@ -92,6 +99,13 @@ public class EasyVApplicationRenameService {
       return new Outcome("verified", Map.of("appName", observed), null);
     }));
     return view(confirmed, saved);
+  }
+
+  private static void validateTarget(String execution, String dataset, String appId) {
+    if (execution == null || execution.isBlank() || dataset == null || dataset.isBlank()
+        || appId == null || appId.isBlank() || appId.length() > 128) {
+      throw new BackendException("ACTION_REQUEST_INVALID", "改名请求缺少来源执行、数据版本或应用 ID。");
+    }
   }
 
   private Target authorize(String session, AuthSession viewer, String execution, String dataset, String appId) {

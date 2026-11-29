@@ -447,6 +447,25 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: Requested data set differs from the execution, content: { application/json: { schema: { $ref: './schemas/error.schema.json' } } } }
         '422': { description: Required canonical product is absent or no longer published, content: { application/json: { schema: { $ref: './schemas/error.schema.json' } } } }
+  /api/analysis/sessions/{sessionId}/application-renames/latest:
+    get:
+      summary: Reopen the latest rename for an authorized application in this session and data version
+      description: Reads the saved action for the current bound owner without calling the source writer.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string, minLength: 1 } }
+        - { name: executionId, in: query, required: true, schema: { type: string, minLength: 1 } }
+        - { name: datasetVersionSetId, in: query, required: true, schema: { type: string, minLength: 1 } }
+        - { name: appId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationRename' }
+        '204': { description: No rename recorded for this application and scope }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /api/analysis/sessions/{sessionId}/application-renames/prepare:
     post:
       summary: Preview the current EasyV application name and prepare a rename

@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { nanoid } from 'nanoid';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { requestApplicationRename, type ApplicationRename } from '@/infrastructure/java-backend/application-rename-client';
+import { readLatestApplicationRename, requestApplicationRename, type ApplicationRename } from '@/infrastructure/java-backend/application-rename-client';
 import { ActionConfirmation } from './action-confirmation';
 
 export function ApplicationRenamePanel({ sessionId, executionId, datasetVersionSetId, appId }: {
@@ -16,10 +16,32 @@ export function ApplicationRenamePanel({ sessionId, executionId, datasetVersionS
   const [view, setView] = useState<ApplicationRename>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [confirmInterrupted, setConfirmInterrupted] = useState(false);
   const draft = useRef<{ name: string; requestId: string }>(null);
   const base = `/api/analysis/sessions/${encodeURIComponent(sessionId)}/application-renames`;
   const normalizedName = name.trim();
+
+  async function loadLatest() {
+    setLoaded(false);
+    setBusy(true);
+    setError(undefined);
+    try {
+      const query = new URLSearchParams({ executionId, datasetVersionSetId, appId });
+      setView(await readLatestApplicationRename(`${base}/latest?${query}`, appId));
+      setConfirmInterrupted(false);
+      setLoaded(true);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '读取改名记录失败。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function togglePanel() {
+    setOpen(!open);
+    if (!open) void loadLatest();
+  }
 
   async function prepare() {
     if (busy || !normalizedName || [...normalizedName].length > 255) return;
@@ -62,9 +84,11 @@ export function ApplicationRenamePanel({ sessionId, executionId, datasetVersionS
   }
 
   return <section className="space-y-3" aria-label="修改应用名称">
-    <Button type="button" variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>修改应用名称</Button>
+    <Button type="button" variant="outline" size="sm" aria-expanded={open} disabled={busy} onClick={togglePanel}>修改应用名称</Button>
     {open ? <>
-      {!view ? <form className="space-y-2" onSubmit={event => { event.preventDefault(); void prepare(); }}>
+      {!loaded ? busy ? <p role="status" className="text-sm text-muted-foreground">正在读取改名记录…</p>
+        : <Button type="button" variant="ghost" size="sm" onClick={() => void loadLatest()}>重新读取改名记录</Button>
+        : !view ? <form className="space-y-2" onSubmit={event => { event.preventDefault(); void prepare(); }}>
         <label htmlFor={nameId} className="text-sm font-medium">新应用名称</label>
         <Input id={nameId} value={name} maxLength={510} disabled={busy} onChange={event => { setName(event.target.value); setError(undefined); }} />
         <Button type="submit" size="sm" disabled={busy || !normalizedName || [...normalizedName].length > 255}>{busy ? '正在读取当前名称…' : '查看修改预览'}</Button>
@@ -80,7 +104,7 @@ export function ApplicationRenamePanel({ sessionId, executionId, datasetVersionS
         {view.status === 'conflict' || view.status === 'failed' || view.status === 'verified' || (view.status === 'prepared' && !confirmInterrupted)
           ? <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={startOver}>重新准备</Button> : null}
       </div>}
-      {error || view?.error ? <p role="alert" className="text-sm text-destructive">{error ?? view?.error}</p> : null}
+      {error || (loaded && view?.error) ? <p role="alert" className="text-sm text-destructive">{error ?? view?.error}</p> : null}
     </> : null}
   </section>;
 }

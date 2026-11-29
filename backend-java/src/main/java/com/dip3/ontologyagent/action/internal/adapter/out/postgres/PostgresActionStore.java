@@ -66,6 +66,15 @@ public class PostgresActionStore implements ActionStore {
     }
 
     @Override
+    public Optional<Action> latestMatching(String type, String session, String owner, Map<String, Object> preparedIdentity) {
+        return jdbc.query("""
+            select * from platform.easyv_block_actions
+            where session_id=? and owner_user_id=? and action_type=? and prepared @> ?::jsonb
+            order by created_at desc, id desc limit 1
+            """, this::row, session, owner, type, json.write(preparedIdentity)).stream().findFirst();
+    }
+
+    @Override
     public Action require(String type, String id, String session, String owner) {
         return jdbc.query("""
             select * from platform.easyv_block_actions where id=? and session_id=? and owner_user_id=? and action_type=?
