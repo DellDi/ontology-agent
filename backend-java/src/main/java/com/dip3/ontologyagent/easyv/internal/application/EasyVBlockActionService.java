@@ -39,7 +39,7 @@ public class EasyVBlockActionService {
     var evidence=evidence(session,execution,invocation,viewer);
     var access=authorize(session,viewer,evidence);
     var existing=store.latest(session,invocation,viewer.userId()).orElse(null);
-    if(existing!=null && Set.of("prepared","applying","unknown","context_pending","verified").contains(existing.status()))
+    if(existing!=null && existing.reusable())
       return view(access,invocation,evidence,existing);
     var context=json.convertValue(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
     var proposal=json.convertValue(evidence.get("proposal"),BlockImprovement.Proposal.class);

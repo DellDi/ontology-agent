@@ -4,6 +4,8 @@ import com.dip3.ontologyagent.support.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import java.sql.*;
 import java.util.*;
 @Repository
@@ -11,9 +13,26 @@ import java.util.*;
 public class EasyVBlockActionPostgresStore implements EasyVBlockActionStore {
   private final JdbcTemplate jdbc; private final JsonCodec json;
   public EasyVBlockActionPostgresStore(JdbcTemplate jdbc,JsonCodec json){this.jdbc=jdbc;this.json=json;}
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Action create(String session,String invocation,String owner,Map<String,Object> prepared){
+    // Serialize persistence per proposal after the source preview has been computed.
+    var proposal = jdbc.queryForList("""
+      select id from platform.agent_invocations
+      where id=? and session_id=? and owner_user_id=? and kind='subtool'
+        and status='completed' and tool_name='preview_block_improvement'
+      for update
+      """, String.class, invocation, session, owner);
+    if (proposal.isEmpty()) {
+      throw new BackendException("BLOCK_PROPOSAL_NOT_FOUND", "没有可应用的已完成提案,或无权访问。");
+    }
+    var existing = latest(session, invocation, owner).filter(Action::reusable);
+    if (existing.isPresent()) return existing.get();
+
     String id=UUID.randomUUID().toString();
-    jdbc.update("insert into platform.easyv_block_actions(id,session_id,invocation_id,owner_user_id,status,prepared) values (?,?,?,?,'prepared',?::jsonb)",id,session,invocation,owner,json.write(prepared));
+    jdbc.update("""
+      insert into platform.easyv_block_actions(id,session_id,invocation_id,owner_user_id,status,prepared,created_at,updated_at)
+      values (?,?,?,?,'prepared',?::jsonb,statement_timestamp(),statement_timestamp())
+      """,id,session,invocation,owner,json.write(prepared));
     return require(id,session,owner);
   }
   public Optional<Action> latest(String session,String invocation,String owner){

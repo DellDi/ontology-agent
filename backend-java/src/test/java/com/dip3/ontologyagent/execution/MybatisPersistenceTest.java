@@ -10,6 +10,7 @@ import com.dip3.ontologyagent.easyv.internal.application.EasyVAnalysisModel.Comp
 import com.dip3.ontologyagent.easyv.internal.application.EasyVAnalysisModel.Citation;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVObjectSelectionService;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVAgentTools;
+import com.dip3.ontologyagent.easyv.internal.application.EasyVBlockActionStore;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVObjectReadService;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVSchemeAssessmentService;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVScopeResolver;
@@ -69,6 +70,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -144,6 +146,7 @@ class MybatisPersistenceTest {
     @Autowired ChatMemory chatMemory;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired EasyVAgentTools easyvTools;
+    @Autowired EasyVBlockActionStore blockActions;
     @Autowired WebApplicationContext webContext;
     @Autowired AuthSessionRepository authSessions;
     @Autowired CookieSessionAuthenticator cookieAuth;
@@ -199,6 +202,39 @@ class MybatisPersistenceTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         mvc.perform(get(path).cookie(adminCookie)).andExpect(status().isOk())
             .andExpect(jsonPath("$.activeVersion").value(1)).andExpect(jsonPath("$.versions.length()").value(2));
+    }
+
+    @Test
+    void concurrentPreparationReusesOnePersistedBlockActionAndAllowsReprepareAfterConflict() throws Exception {
+        String userId = "action-user-" + UUID.randomUUID();
+        AuthSession owner = new AuthSession("auth-action", userId, "测试用户",
+                new AccessScope("org-action", List.of(), List.of(), List.of("analyst")), Instant.MAX);
+        var session = sessions.create(owner, "调整区域文案", Map.of());
+        String invocation = invocations.start(session.id(), "action-execution-" + UUID.randomUUID(), userId,
+                "easyv-semantic-agent", "preview_block_improvement", "subtool", null, Map.of(), "trace-action");
+        invocations.succeed(invocation, Map.of());
+        var start = new CountDownLatch(1);
+        java.util.concurrent.Callable<EasyVBlockActionStore.Action> prepare = () -> {
+            start.await();
+            return blockActions.create(session.id(), invocation, userId, Map.of("title", "首个预览"));
+        };
+        EasyVBlockActionStore.Action first;
+        try (var submitters = Executors.newFixedThreadPool(2)) {
+            var firstPreparation = submitters.submit(prepare);
+            var secondPreparation = submitters.submit(prepare);
+            start.countDown();
+            first = firstPreparation.get(15, TimeUnit.SECONDS);
+            assertEquals(first.id(), secondPreparation.get(15, TimeUnit.SECONDS).id());
+        }
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform.easyv_block_actions where invocation_id=?",
+                Integer.class, invocation));
+        assertTrue(blockActions.claim(first.id()));
+        assertFalse(blockActions.claim(first.id()));
+        blockActions.finish(first.id(), "conflict", Map.of(), "源前态已变更");
+        var retry = blockActions.create(session.id(), invocation, userId, Map.of("title", "新的实时预览"));
+        assertNotEquals(first.id(), retry.id());
+        assertEquals(Map.of("title", "新的实时预览"), retry.prepared());
+        assertEquals("conflict", blockActions.require(first.id(), session.id(), userId).status());
     }
 
     @Test
