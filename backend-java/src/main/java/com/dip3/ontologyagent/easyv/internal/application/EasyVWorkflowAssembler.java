@@ -158,7 +158,8 @@ final class EasyVWorkflowAssembler {
       ObjectSelection selection = ObjectSelection.read(turn.effectiveContext().get("objectSelection"));
       plan.put("_objectSelection", selection.snapshot());
       plan.put("_objectSelectionLabel", selection.additionalReferences().isEmpty()
-          ? selectionLabel(selectedObject) : selection.references().size() + " 张大屏的检查与改进");
+          ? selectionLabel(selectedObject) : selection.references().size()
+              + (turn.readOnlySelection() ? " 张大屏的只读分析" : " 张大屏的检查与改进"));
     }
     resolved.put("toolCalls", List.copyOf(callTrace));
     plan.put("_resolvedContext", Map.copyOf(resolved));

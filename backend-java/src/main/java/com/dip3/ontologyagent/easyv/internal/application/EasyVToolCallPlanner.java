@@ -13,6 +13,7 @@ import com.dip3.ontologyagent.semantic.api.SemanticModel;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryCompiler;
 import com.dip3.ontologyagent.semantic.api.TimeExpression;
 import com.dip3.ontologyagent.support.BackendException;
+import com.dip3.ontologyagent.toolregistry.api.ToolRegistry.Access;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -29,6 +30,10 @@ final class EasyVToolCallPlanner {
 
   record ToolCall(String tool, Map<String, Object> input, CompiledSemanticQuery metric,
                   EasyVAgentTools.Prepared object) {
+    boolean consumesQuery() {
+      return EasyVAgentTools.requireTool(tool).countsAsQuery();
+    }
+
     Object identity() {
       return metric != null ? metric.cubeQuery()
           : object.request() != null ? object.request()
@@ -67,10 +72,10 @@ final class EasyVToolCallPlanner {
     }
     boolean objectTools = versions.productVersionIds().keySet().containsAll(Set.of(
         "easyv-ai-application", "easyv-prototype-layout", "easyv-prototype-block", "easyv-prototype-component"));
-    if (objectTools && observations.isEmpty() && objectRun.batchSelected()) {
+    if (objectTools && observations.isEmpty() && objectRun.batchReview()) {
       return objectRun.batchInputs().stream().map(call -> new ToolCall(call.tool(), call.input(), null, call)).toList();
     }
-    if (objectTools && !observations.isEmpty() && objectRun.batchSelected()) {
+    if (objectTools && !observations.isEmpty() && objectRun.batchReview()) {
       var inspection = objectRun.batchInspection();
       if (inspection.isPresent()) {
         if (remainingCalls < 1) {
@@ -109,15 +114,7 @@ final class EasyVToolCallPlanner {
   }
 
   static String toolLabel(String tool) {
-    return switch (tool) {
-      case "query_objects" -> "读取对象列表";
-      case "read_object" -> "读取对象详情";
-      case "traverse_objects" -> "穿透对象关系";
-      case "assess_scheme" -> "评估区域方案";
-      case "inspect_block_improvement" -> "读取块内改造依据";
-      case "preview_block_improvement" -> "检查块内改造提案";
-      default -> "执行指标查询";
-    };
+    return EasyVAgentTools.requireTool(tool).label();
   }
 
   private List<ToolCall> planCalls(String question, Instant anchoredAt, Map<String, Object> referencedConclusion,
@@ -142,7 +139,8 @@ final class EasyVToolCallPlanner {
                 "objectLabel", semantic.require(selectedObject.reference().objectKey()).label(),
                 "properties", selectedObject.properties()),
             observations, remainingQueries, EasyVSemanticAgent.remainingMillis(deadline), remainingCalls,
-            EasyVAgentTools.catalog(objectTools), objectRun == null ? List.of() : objectRun.knownObjects()));
+            objectRun == null ? EasyVAgentTools.catalog(objectTools) : objectRun.catalog(objectTools),
+            objectRun == null ? List.of() : objectRun.knownObjects()));
         EasyVSemanticAgent.remainingMillis(deadline);
       } catch (BackendException error) {
         if (!"EASYV_PLAN_INVALID".equals(error.code())) throw error;
@@ -166,7 +164,7 @@ final class EasyVToolCallPlanner {
           List<ToolCall> compiled = compileCalls(decision.calls(), anchoredAt, found, selectedObject, objectRun, objectTools);
           if (found.isEmpty()) {
             if (compiled.size() > remainingCalls
-                || compiled.stream().filter(call -> call.metric() != null).count() > remainingQueries) {
+                || compiled.stream().filter(ToolCall::consumesQuery).count() > remainingQueries) {
               throw new BackendException("AGENT_TOOL_LIMIT", "EasyV 分析最多执行 8 次工具调用，其中指标查询最多 4 次。");
             }
             if (compiled.stream().map(call -> List.of(call.tool(), call.identity())).distinct().count() != compiled.size()) {
@@ -202,10 +200,9 @@ final class EasyVToolCallPlanner {
       }
       var input = (Map<String, Object>) rawInput;
       try {
-        if (tool.equals("query_metrics")) {
-          if (!Set.of("intent", "handle").containsAll(input.keySet()) || !input.containsKey("intent")) {
-            throw new BackendException("EASYV_PLAN_INVALID", "query_metrics 需要 intent，可选 handle，禁止其他字段。");
-          }
+        var definition = EasyVAgentTools.requireTool(tool);
+        if (definition.access() == Access.SEMANTIC) {
+          EasyVAgentTools.validateToolInput(definition, input);
           var result = compile(List.of(input.get("intent")), anchor, violations, selected);
           if (!result.isEmpty()) {
             var query = result.getFirst();

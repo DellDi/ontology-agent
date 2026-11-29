@@ -100,6 +100,35 @@ class AnalysisFollowUpServiceTest {
   }
 
   @Test
+  void readOnlyScreenFollowUpKeepsAndReauthorizesThePreviousSelection() {
+    var selectedSession = new AnalysisSession(session.id(), session.ownerUserId(), session.scope(), "对照所选用图",
+        Map.of(AnalysisSession.READ_ONLY_SELECTION, true), "completed", session.createdAt(), session.updatedAt());
+    when(analyses.ownedSession("session-1", owner)).thenReturn(selectedSession);
+    var source = snapshot();
+    var binding = com.dip3.ontologyagent.support.CapabilityTestFixtures.easyvBinding(owner, "ontology-1");
+    source.capabilityBinding = binding.snapshot();
+    var ref = new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference("easyv-prototype-layout", "a", "layouts-v");
+    var original = new com.dip3.ontologyagent.semantic.api.ObjectSelection("old-execution", "set-v", ref);
+    var anchored = new com.dip3.ontologyagent.semantic.api.ObjectSelection(source.executionId, "set-v", ref);
+    source.planSnapshot = Map.of("_objectSelection", original.snapshot());
+    when(repository.latestCompletedRootSnapshot("session-1", "user-1")).thenReturn(Optional.of(source));
+    when(analyses.resolveExecutionDatasetVersionSet(owner, binding)).thenReturn("set-v");
+    var policy = mock(FollowUpPolicy.class);
+    when(analyses.followUpPolicy(owner, binding)).thenReturn(policy);
+    when(policy.validateObjectSelection(owner, binding, anchored)).thenReturn(binding.resolvedScope());
+    when(policy.inheritedContext(source.planSnapshot)).thenReturn(Map.of());
+    when(policy.applyQuestionContext(any(), any(), eq(owner))).thenAnswer(call -> call.getArgument(1));
+
+    var followUp = service.create("session-1", owner, "再看推荐层级", "");
+    assertEquals(anchored.snapshot(), followUp.mergedContext().get("objectSelection"));
+    verify(policy).validateObjectSelection(owner, binding, anchored);
+
+    when(analyses.resolveExecutionDatasetVersionSet(owner, binding)).thenReturn("new-set");
+    assertEquals("OBJECT_VERSION_MISMATCH", assertThrows(BackendException.class,
+        () -> service.create("session-1", owner, "再看推荐层级", "")).code());
+  }
+
+  @Test
   void createFailsLoudWhenResolvedContextIsMissing() {
     ExecutionSnapshotEntity snapshot = snapshot();
     snapshot.planSnapshot = Map.of("steps", List.of());
@@ -275,7 +304,7 @@ class AnalysisFollowUpServiceTest {
             List.of(), List.of(), List.of(), List.of()));
     when(policy.executableContext(any(), any(), any())).thenReturn(Map.of("override", edits));
     when(executions.submitFollowUp(any(), any(), any(), any(), any(), any(), any(), any(), eq(easyv),
-            eq("easyv-set-2")))
+            eq("easyv-set-2"), eq(Map.of())))
         .thenReturn(new ExecutionSubmission("execution-follow", true));
 
     TransactionSynchronizationManager.initSynchronization();
@@ -639,7 +668,7 @@ class AnalysisFollowUpServiceTest {
         .thenReturn(Optional.of(current));
     when(repository.completedSourceSnapshot(current)).thenReturn(Optional.of(snapshot()));
     when(executions.submitFollowUp(any(), any(), any(), any(), any(), any(), any(), any(), eq(binding),
-            org.mockito.ArgumentMatchers.isNull()))
+            org.mockito.ArgumentMatchers.isNull(), eq(Map.of())))
         .thenReturn(new ExecutionSubmission("execution-follow", true));
 
     TransactionSynchronizationManager.initSynchronization();
@@ -655,7 +684,7 @@ class AnalysisFollowUpServiceTest {
     verify(analyses).followUpPolicy(owner, binding);
     verify(executions)
         .submitFollowUp(any(), any(), any(), any(), any(), any(), any(), any(), eq(binding),
-            org.mockito.ArgumentMatchers.isNull());
+            org.mockito.ArgumentMatchers.isNull(), eq(Map.of()));
     verify(wakeups, never()).publish(any());
   }
 
@@ -690,14 +719,17 @@ class AnalysisFollowUpServiceTest {
     when(repository.completedSourceSnapshot(selected)).thenReturn(Optional.of(source));
     when(selectionPolicy.validateObjectSelection(owner, narrowed, selection)).thenReturn(narrowedScope);
     when(selectionPolicy.executableContext(any(), any(), any())).thenReturn(Map.of("objectSelection", selection.snapshot()));
-    when(executions.submitFollowUp(any(), any(), any(), any(), any(), any(), any(), any(), eq(narrowed), eq("set-new")))
+    var assets = Map.<String, Object>of("skill", Map.of("promptVersionId", "guide:2"));
+    when(analyses.pinSelectedExecutionAssets(eq(narrowed), eq(selection), any(), eq(false))).thenReturn(assets);
+    when(executions.submitFollowUp(any(), any(), any(), any(), any(), any(), any(), any(), eq(narrowed),
+        eq("set-new"), eq(assets)))
         .thenReturn(new ExecutionSubmission("execution-selected", false));
     TransactionSynchronizationManager.initSynchronization();
     try {
       assertEquals("execution-selected", service.submit("session-1", selected.id(), owner, "idem", "trace"));
       verify(selectionPolicy).validateObjectSelection(owner, narrowed, selection);
       verify(executions).submitFollowUp(any(), eq(selected.id()), eq("execution-root"), any(), any(),
-          eq(Map.of("objectSelection", selection.snapshot())), any(), any(), eq(narrowed), eq("set-new"));
+          eq(Map.of("objectSelection", selection.snapshot())), any(), any(), eq(narrowed), eq("set-new"), eq(assets));
       org.mockito.Mockito.clearInvocations(executions);
       when(selectionPolicy.validateObjectSelection(owner, narrowed, selection)).thenThrow(new BackendException("OBJECT_SCOPE_FORBIDDEN", "权限已撤销"));
       assertEquals("OBJECT_SCOPE_FORBIDDEN", assertThrows(BackendException.class,

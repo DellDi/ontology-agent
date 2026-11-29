@@ -67,7 +67,7 @@ class EasyVSemanticAgentCollaboratorsTest {
     DatasetVersionSet versions = versionSet(Set.of());
 
     // Batch inspection budget check
-    when(objectRun.batchSelected()).thenReturn(true);
+    when(objectRun.batchReview()).thenReturn(true);
     when(objectRun.batchInspection()).thenReturn(Optional.of(
         new EasyVAgentTools.Prepared("inspect_block_improvement", Map.of("handles", List.of("o1")), null, null)));
     BackendException batchShort = assertThrows(BackendException.class, () -> planner.plan(
@@ -75,7 +75,7 @@ class EasyVSemanticAgentCollaboratorsTest {
     assertEquals("EASYV_REVIEW_INCOMPLETE", batchShort.code());
 
     // Budget exceeded on query_metrics
-    when(objectRun.batchSelected()).thenReturn(false);
+    when(objectRun.batchReview()).thenReturn(false);
     when(model.plan(any())).thenReturn(new PlanDecision(PlanStatus.READY, List.of(
         Map.of("tool", "query_metrics", "input", Map.of("intent", COUNT_INTENT))), null, List.of()));
     BackendException budget = assertThrows(BackendException.class, () -> planner.plan(

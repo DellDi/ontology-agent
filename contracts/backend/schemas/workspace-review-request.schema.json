@@ -12,6 +12,12 @@
       "minLength": 1,
       "maxLength": 180
     },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Creates a read-only analysis for this question within the selected screens."
+    },
     "selection": {
       "type": "object",
       "additionalProperties": false,

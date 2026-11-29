@@ -8,6 +8,8 @@ import java.util.Map;
 
 public record AnalysisSession(String id, String ownerUserId, AccessScope scope, String questionText,
                               Map<String, Object> savedContext, String status, Instant createdAt, Instant updatedAt) {
+    public static final String READ_ONLY_SELECTION = "readOnlySelection";
+
     public boolean accessibleBy(AuthSession viewer) {
         return ownerUserId.equals(viewer.userId())
                 && scope.organizationId().equals(viewer.scope().organizationId())

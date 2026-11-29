@@ -44,8 +44,12 @@ export const initialObjectSelectionSchema = z.object({
 });
 export type InitialObjectSelection = z.infer<typeof initialObjectSelectionSchema>;
 
-export async function startCatalogReview(selection: InitialObjectSelection, purpose: string): Promise<string> {
-  const body = z.object({ selection: initialObjectSelectionSchema, purpose: z.string().trim().min(1).max(180) }).strict().parse({ selection, purpose });
+export async function startCatalogReview(selection: InitialObjectSelection, purpose: string, question?: string): Promise<string> {
+  const body = z.object({
+    selection: initialObjectSelectionSchema,
+    purpose: z.string().trim().min(1).max(180),
+    question: z.string().trim().min(1).max(100).optional(),
+  }).strict().parse({ selection, purpose, question });
   const response = await fetch('/api/easyv/workspace/prototypes/review', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });

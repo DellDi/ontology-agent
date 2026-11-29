@@ -66,7 +66,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
   /api/admin/identity/accounts/{id}/roles:
     post:
-      summary: Grant or revoke a role via { roleCode, action: grant|revoke } (PLATFORM_ADMIN only)
+      summary: 'Grant or revoke a role via { roleCode, action: grant|revoke } (PLATFORM_ADMIN only)'
       security: [{ cookieAuth: [] }]
       responses:
         '200': { description: Updated account }
@@ -401,8 +401,8 @@ paths:
         '422': { $ref: '#/components/responses/Error' }
   /api/easyv/workspace/prototypes/review:
     post:
-      summary: Create a screen review session from 1–3 authorized catalog references
-      description: Reauthorizes every chosen layout in the selected frozen set before creating a session. Does not fabricate a source execution. The normal root submission pins this set, revalidates permissions during execution and uses existing proposal and per-item confirmation actions. No source write is performed by this endpoint.
+      summary: Create a screen review or a read-only analysis from 1–3 authorized catalog references
+      description: Reauthorizes every chosen layout before creating a session. The normal root submission pins the selected frozen set and revalidates permissions during execution. An explicit question starts read-only analysis. Omit it to use the existing review and proposal flow.
       security: [{ cookieAuth: [] }]
       requestBody:
         required: true
@@ -801,6 +801,72 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/admin/prompts/{key}/versions:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Read the active Prompt version and immutable history (PLATFORM_ADMIN only)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Prompt version history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [activeVersion, versions]
+                properties:
+                  activeVersion: { type: integer, minimum: 1 }
+                  versions: { type: array, items: { $ref: '#/components/schemas/PromptVersion' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      summary: Validate and activate a new Prompt version (PLATFORM_ADMIN only)
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedActiveVersion, ontologyVersionId, content]
+              properties:
+                expectedActiveVersion: { type: integer, minimum: 1 }
+                ontologyVersionId: { type: string, minLength: 1 }
+                content: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200': { description: Activated Prompt, content: { application/json: { schema: { $ref: '#/components/schemas/PromptVersion' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/admin/prompts/{key}/versions/{version}/activate:
+    post:
+      summary: Activate an existing Prompt version (PLATFORM_ADMIN only)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedActiveVersion]
+              properties:
+                expectedActiveVersion: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Activated Prompt, content: { application/json: { schema: { $ref: '#/components/schemas/PromptVersion' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /api/admin/graph-sync/status:
     get:
       summary: Return the authenticated organization graph-sync status
@@ -890,6 +956,18 @@ components:
       content:
         application/json: { schema: { $ref: './schemas/error.schema.json' } }
   schemas:
+    PromptVersion:
+      type: object
+      required: [id, key, version, ontologyVersionId, content, requiredVariables, createdBy, createdAt]
+      properties:
+        id: { type: string }
+        key: { type: string }
+        version: { type: integer, minimum: 1 }
+        ontologyVersionId: { type: string }
+        content: { type: string }
+        requiredVariables: { type: array, uniqueItems: true, items: { type: string } }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
     FollowUpContextForm:
       type: object
       properties:

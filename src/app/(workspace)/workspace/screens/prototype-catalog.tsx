@@ -58,9 +58,9 @@ export function PrototypeCatalog({ initialObjectId, initialVersion }: { initialO
       <div className="relative min-w-0 flex-1"><Search aria-hidden className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="搜索大屏名称" placeholder="搜索大屏名称" maxLength={200} value={draft} onChange={event => setDraft(event.target.value)} className="pl-9" /></div>
       <Button type="submit" variant="outline">搜索</Button>
     </form>
-    <Button variant="outline" onClick={() => setReviewing(value => !value)}>{reviewing ? '收起检查范围' : '选择大屏一起检查与改进'}</Button>
-    {reviewing ? <ScreenReviewPicker data={data} onStartCatalog={async (selection, purpose) => {
-      const sessionId = await startCatalogReview(selection, purpose);
+    <Button variant="outline" onClick={() => setReviewing(value => !value)}>{reviewing ? '收起大屏选择' : '选择大屏进行分析'}</Button>
+    {reviewing ? <ScreenReviewPicker data={data} onStartCatalog={async (selection, purpose, question) => {
+      const sessionId = await startCatalogReview(selection, purpose, question);
       router.push(`/workspace/analysis/${sessionId}`);
     }} /> : null}
     <div className={selected ? 'grid items-start gap-6 xl:grid-cols-[240px_minmax(0,1fr)]' : ''}>

@@ -1,5 +1,8 @@
 package com.dip3.ontologyagent.easyv.internal.application;
 
+import com.dip3.ontologyagent.prompt.api.PromptCatalog;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVAnalysisTemplates;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -28,10 +31,13 @@ class EasyVAgentToolsTest {
   private final CapabilityExecutionContext context = new CapabilityExecutionContext(principal,
       new AgentTurn("java-initial-v1", "session", "比较方案", null, null, Map.of(), Map.of(), Instant.now()),
       "execution-old", new OntologyCatalog("ontology-old", "1", List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()), "set-old", "trace", "worker");
+  private final SqlTemplateQueryPort templateQueries = mock(SqlTemplateQueryPort.class);
+  private final PromptCatalog prompts = mock(PromptCatalog.class);
   private EasyVAgentTools tools;
 
   @BeforeEach void setup() {
-    tools = new EasyVAgentTools(objects, assessments, new EasyVObjectSelectionService(null, null, null, model), scopes, model, new JsonCodec());
+    tools = new EasyVAgentTools(objects, assessments, new EasyVObjectSelectionService(null, null, null, model),
+        scopes, model, new JsonCodec(), templateQueries, prompts);
     when(scopes.executionPrincipal(principal)).thenReturn(principal);
     when(scopes.resolveScope(principal)).thenReturn(ALL);
   }
@@ -452,8 +458,111 @@ class EasyVAgentToolsTest {
     code("FOLLOW_UP_CONTEXT_INVALID", () -> EasyVAgentTools.readTrace(List.of(invalid)));
     invalid.put("id", "q1"); invalid.put("sql", "select");
     code("FOLLOW_UP_CONTEXT_INVALID", () -> EasyVAgentTools.readTrace(List.of(invalid)));
-    invalid.remove("sql"); invalid.put("references", List.of(Map.of("objectKey", BLOCK, "objectId", "1:b", "productVersionId", "blocks-old", "properties", Map.of())));
+    invalid.remove("sql"); invalid.put("tool", "unknown_tool");
     code("FOLLOW_UP_CONTEXT_INVALID", () -> EasyVAgentTools.readTrace(List.of(invalid)));
+    invalid.put("tool", "read_object");
+    invalid.put("references", List.of(Map.of("objectKey", BLOCK, "objectId", "1:b", "productVersionId", "blocks-old", "properties", Map.of())));
+    code("FOLLOW_UP_CONTEXT_INVALID", () -> EasyVAgentTools.readTrace(List.of(invalid)));
+  }
+
+  @Test
+  void approvedTemplateUsesServerSelectionAndExactRegionDrilldown() {
+    var layout = row(LAYOUT, "a-1", Map.of("appId", "a-1", "parseStatus", "ok"));
+    Map<String, String> ready = new HashMap<>(versions);
+    ready.putAll(Map.of("easyv-chart-type", "charts", "easyv-chart-priority", "rules"));
+    when(templateQueries.available()).thenReturn(true);
+    var template = com.dip3.ontologyagent.easyv.internal.domain.EasyVAnalysisTemplates.CHART_RECOMMENDATION;
+    var input = Map.<String, Object>of("templateId", template.id());
+    String promptKey = "easyv-chart-recommendation-planner";
+    var first = new PromptCatalog.Version(promptKey, 1, "ontology-old", "指引一 {{templateId}}", Set.of("templateId"));
+    var second = new PromptCatalog.Version(promptKey, 2, "ontology-old", "指引二 {{templateId}}", Set.of("templateId"));
+    when(prompts.active(promptKey, "ontology-old")).thenReturn(first, second, first);
+    when(prompts.pinned(promptKey, 1, "ontology-old")).thenReturn(first);
+    when(prompts.pinned(promptKey, 2, "ontology-old")).thenReturn(second);
+    var queued = tools.pinTemplates(LAYOUT, ready, "ontology-old");
+    var afterPublish = tools.pinTemplates(LAYOUT, ready, "ontology-old");
+    var run = tools.open(withPins(queued), ALL, ready, layout, List.of());
+    var newRun = tools.open(withPins(afterPublish), ALL, ready, layout, List.of());
+
+    assertTrue(newRun.catalog(true).stream().anyMatch(tool -> "query_template".equals(tool.get("name"))
+        && tool.get("input").toString().contains("指引二 " + template.id())));
+    assertTrue(run.catalog(true).stream().anyMatch(tool -> "query_template".equals(tool.get("name"))
+        && tool.get("input").toString().contains("指引一 " + template.id())
+        && tool.get("input").toString().contains("按组件留存场景")));
+    var pin = queued.entrySet().iterator().next();
+    Map<Object, Object> numericPin = new LinkedHashMap<>((Map<?, ?>) pin.getValue());
+    numericPin.put("promptVersion", 1L);
+    assertEquals(run.catalog(true), tools.open(withPins(Map.of(pin.getKey(), numericPin)), ALL, ready, layout, List.of()).catalog(true));
+    numericPin.put("promptVersion", 1.5);
+    code("SQL_TEMPLATE_BINDING_INVALID", () ->
+        tools.open(withPins(Map.of(pin.getKey(), numericPin)), ALL, ready, layout, List.of()));
+    assertEquals(queued, tools.pinTemplates(LAYOUT, ready, "ontology-old"));
+    code("SQL_TEMPLATE_BINDING_INVALID",
+        () -> tools.open(withPins(queued), ALL, ready, null, List.of()));
+    code("EASYV_PLAN_INVALID", () -> run.prepare("query_template", Map.of("templateId", template.id(), "appId", "foreign")));
+    code("EASYV_PLAN_INVALID",
+        () -> tools.open(context, ALL, versions, layout, List.of()).prepare("query_template", input));
+    code("EASYV_PLAN_INVALID", () -> tools.open(context, ALL, ready, null, List.of()).prepare("query_template", input));
+
+    var filter = new QueryIntent.Filter("appId", QueryIntent.Operator.EQUALS, List.of("a-1"));
+    var access = new SemanticQueryPort.AccessContext(ready, SemanticQueryPort.Scope.everything());
+    var result = new SqlTemplateQueryPort.Result(List.of(Map.of(
+        "blockKey", "7:b", "screen", "大屏", "region", "区域", "status", "首选", "componentCount", 3L)),
+        Set.of(BLOCK, COMPONENT, "easyv-ai-application", "easyv-chart-type", "easyv-chart-priority"));
+    when(templateQueries.execute(template, access, Map.of("components", List.of(filter), "blocks", List.of(filter))))
+        .thenReturn(result);
+
+    var output = run.execute("q1", run.prepare("query_template", input));
+    assertEquals(template.version(), output.audit().get("templateVersion"));
+    assertEquals(1, output.audit().get("toolVersion"));
+    assertEquals(promptKey + ":1", output.audit().get("promptVersionId"));
+    assertEquals("set-old", output.renderBlock().get("datasetVersionSetId"));
+    assertEquals(result.rows(), output.rows());
+    assertEquals(result.rows(), output.audit().get("rows"));
+    assertEquals(output.observation().get("coverage"), output.audit().get("coverage"));
+    assertEquals(output.observation().get("interpretation"), output.audit().get("interpretation"));
+    var binding = (EasyVResultDrilldown.Binding) ((List<?>) output.renderBlock().get("drilldowns")).getFirst();
+    assertEquals("q1:0:count", binding.id());
+    assertEquals(List.of("7:b"), binding.filters().getFirst().values());
+    assertEquals(List.of(new ObjectQueryPort.Reference(BLOCK, "7:b", "blocks-old")), output.references());
+    verify(templateQueries).execute(template, access, Map.of("components", List.of(filter), "blocks", List.of(filter)));
+  }
+
+  @Test
+  void templateOutputUsesDeclaredMeasureAndObjectType() {
+    var layout = row(LAYOUT, "a-1", Map.of("appId", "a-1", "parseStatus", "ok"));
+    var declaration = new SqlTemplate("layout-test-measure", 1,
+        List.of(new SqlTemplate.Source("screens", LAYOUT, List.of("appId", "pageTitle"))),
+        List.of(new SqlTemplate.Column("layoutId", "大屏 ID", OntologyProperty.Type.STRING, null),
+            new SqlTemplate.Column("title", "大屏名称", OntologyProperty.Type.STRING, null),
+            new SqlTemplate.Column("amount", "合计", OntologyProperty.Type.NUMBER, "元")),
+        "SELECT \"appId\" AS \"layoutId\", \"pageTitle\" AS title, 12.5 AS amount FROM screens");
+    var output = new EasyVAnalysisTemplates.BarOutput(List.of("title"), "amount", "amount", LAYOUT,
+        "layoutId", "appId");
+    var skill = new EasyVAnalysisTemplates.Skill("layout-measure", 1, "query_template", "example-planner", LAYOUT,
+        declaration, Set.of("screens"), "大屏统计", "所选大屏", "窗口内合计", output);
+    var reader = new EasyVTemplateTools(templateQueries, new EasyVObjectSelectionService(null, null, null, model), prompts, model);
+    var access = new SemanticQueryPort.AccessContext(versions, SemanticQueryPort.Scope.everything());
+    var filter = new QueryIntent.Filter("appId", QueryIntent.Operator.EQUALS, List.of("a-1"));
+    when(templateQueries.execute(declaration, access, Map.of("screens", List.of(filter)))).thenReturn(
+        new SqlTemplateQueryPort.Result(List.of(Map.of("layoutId", "a-1", "title", "A 屏", "amount", 12.5)), Set.of(LAYOUT)));
+
+    var result = reader.execute("q1", new EasyVTemplateTools.Binding(skill, "example-planner:1", "guidance"),
+        List.of(layout), access, "set-old");
+    assertEquals("元", result.renderBlock().get("unit"));
+    assertEquals(List.of(Map.of("name", "合计", "points", List.of(Map.of("label", "A 屏", "value", 12.5)))),
+        result.renderBlock().get("series"));
+    assertEquals(List.of(layout.reference()), result.references());
+    var binding = (EasyVResultDrilldown.Binding) ((List<?>) result.renderBlock().get("drilldowns")).getFirst();
+    assertEquals("q1:0:amount", binding.id());
+    assertEquals(List.of(filter), binding.filters());
+  }
+
+  private CapabilityExecutionContext withPins(Map<String, Object> pins) {
+    var turn = new AgentTurn("java-initial-v1", "session", "比较用图", null, null, Map.of(),
+        Map.of("executionAssets", pins), Instant.now());
+    return new CapabilityExecutionContext(principal, turn, context.executionId(), context.ontology(),
+        context.datasetVersionSetId(), context.traceId(), context.leaseOwner());
   }
 
   private ObjectQueryPort.Row row(String key, String id, Map<String, Object> properties) { return new ObjectQueryPort.Row(new ObjectQueryPort.Reference(key, id, versions.get(key)), properties); }

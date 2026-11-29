@@ -34,5 +34,11 @@ class EasyVScreenReviewControllerTest {
         {"purpose":"运营复盘","selection":{"datasetVersionSetId":"set-old","references":[{"objectKey":"easyv-prototype-layout","objectId":"a","productVersionId":"layouts-old"}]}}
         """))
         .andExpect(status().isOk()).andExpect(jsonPath("$.sessionId").value("12345678-1234-4234-9234-123456789abc"));
+    when(reviews.start(eq(viewer), eq("运营复盘"), any(), eq("用图有哪些差异？")))
+        .thenReturn("22345678-1234-4234-9234-123456789abc");
+    mvc.perform(post("/api/easyv/workspace/prototypes/review").contentType("application/json").content("""
+        {"purpose":"运营复盘","question":"用图有哪些差异？","selection":{"datasetVersionSetId":"set-old","references":[{"objectKey":"easyv-prototype-layout","objectId":"a","productVersionId":"layouts-old"}]}}
+        """))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.sessionId").value("22345678-1234-4234-9234-123456789abc"));
   }
 }

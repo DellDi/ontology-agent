@@ -98,6 +98,16 @@ class EasyVCapabilityRegistrationTest {
   }
 
   @Test
+  void onlyExplicitReadOnlySelectionDependsOnTheVersionedAnalysisPrompt() {
+    var versions = Map.of("easyv-prototype-layout", "frozen-layouts");
+    when(mainAgent.pinExecutionAssets("easyv-prototype-layout", versions, "new-ontology"))
+        .thenThrow(new BackendException("PROMPT_ONTOLOGY_VERSION_MISMATCH", "待发布本体对应版本"));
+    assertEquals(Map.of(), registration.pinExecutionAssets("easyv-prototype-layout", versions, "new-ontology", false));
+    assertEquals("PROMPT_ONTOLOGY_VERSION_MISMATCH", assertThrows(BackendException.class,
+        () -> registration.pinExecutionAssets("easyv-prototype-layout", versions, "new-ontology", true)).code());
+  }
+
+  @Test
   void executeDelegatesWithoutRewritingTheEasyVMainAgentContract() {
     OntologyCatalog ontology = ontology();
     AgentTurn turn =

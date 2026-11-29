@@ -63,7 +63,9 @@ public class AnalysisFollowUpService {
     Prepared prepared = prepare(sessionId, owner, rawQuestion, parentFollowUpId);
     FollowUpPolicy policy = analyses.followUpPolicy(owner, prepared.sourceBinding());
     policy.validateQuestion(prepared.question());
-    Map<String, Object> context = policy.inheritedContext(prepared.source().planSnapshot);
+    ObjectSelection selection = inheritedReadOnlySelection(prepared);
+    if (selection != null) prepared = bindSelection(prepared, owner, policy, selection);
+    Map<String, Object> context = selectionContext(policy.inheritedContext(prepared.source().planSnapshot), selection);
     Map<String, Object> mergedContext = policy.applyQuestionContext(prepared.question(), context, owner);
     return persist(prepared, owner, UUID.randomUUID().toString(), context, mergedContext,
         null, null, null);
@@ -100,6 +102,7 @@ public class AnalysisFollowUpService {
     Prepared prepared = prepare(sessionId, owner, rawQuestion, parentFollowUpId, selection);
     FollowUpPolicy policy = analyses.followUpPolicy(owner, prepared.sourceBinding());
     policy.validateQuestion(prepared.question());
+    if (selection == null) selection = inheritedReadOnlySelection(prepared);
     if (selection != null) prepared = bindSelection(prepared, owner, policy, selection);
     Map<String, Object> context = selectionContext(policy.inheritedContext(prepared.source().planSnapshot), selection);
     Map<String, Object> plan = new java.util.LinkedHashMap<>(
@@ -125,6 +128,16 @@ public class AnalysisFollowUpService {
     var selected = new java.util.LinkedHashMap<>(context);
     selected.put("objectSelection", selection.snapshot());
     return Map.copyOf(selected);
+  }
+
+  private static ObjectSelection inheritedReadOnlySelection(Prepared prepared) {
+    if (!Boolean.TRUE.equals(prepared.session().savedContext().get(AnalysisSession.READ_ONLY_SELECTION))) return null;
+    var selected = ObjectSelection.read(prepared.source().planSnapshot.get("_objectSelection"));
+    if (!selected.datasetVersionSetId().equals(prepared.datasetVersionSetId())) {
+      throw new BackendException("OBJECT_VERSION_MISMATCH", "所选大屏的数据已更新，请重新打开对象后追问。");
+    }
+    return new ObjectSelection(prepared.source().executionId, selected.datasetVersionSetId(),
+        selected.reference(), selected.additionalReferences());
   }
 
   /** 追问创建共用的来源校验：会话归属、问题规范化、父轮次、来源快照、能力绑定与冻结数据集。 */
@@ -392,7 +405,8 @@ public class AnalysisFollowUpService {
             .orElseThrow(
                 () -> new BackendException("FOLLOW_UP_SOURCE_NOT_FOUND",
                     "来源执行已失效或不再是已完成状态。"));
-    analyses.validateDatasetVersionSet(owner, persistedBinding, followUp.datasetVersionSetId());
+    var frozen = analyses.validateDatasetVersionSet(owner, persistedBinding, followUp.datasetVersionSetId());
+    Map<String, Object> executionAssets = Map.of();
     if (followUp.mergedContext().get("objectSelection") != null) {
       ObjectSelection selection = ObjectSelection.read(followUp.mergedContext().get("objectSelection"));
       if (!selection.executionId().equals(source.executionId) || !selection.datasetVersionSetId().equals(followUp.datasetVersionSetId())) {
@@ -400,6 +414,8 @@ public class AnalysisFollowUpService {
       }
       var scope = analyses.followUpPolicy(owner, persistedBinding).validateObjectSelection(owner, persistedBinding, selection);
       persistedBinding = new CapabilityBinding(persistedBinding.id(), persistedBinding.ontologyVersionId(), scope);
+      executionAssets = analyses.pinSelectedExecutionAssets(persistedBinding, selection, frozen,
+          Boolean.TRUE.equals(session.savedContext().get(AnalysisSession.READ_ONLY_SELECTION)));
     }
     Map<String, Object> effectiveContext =
         analyses
@@ -428,7 +444,8 @@ public class AnalysisFollowUpService {
             key,
             traceId,
             persistedBinding,
-            followUp.datasetVersionSetId());
+            followUp.datasetVersionSetId(),
+            executionAssets);
     attach(followUp, submission.executionId(), followUp.ontologyVersionId());
     if (submission.created()) publishAfterCommit(submission.executionId(), traceId);
     return submission.executionId();

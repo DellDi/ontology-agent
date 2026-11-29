@@ -42,6 +42,12 @@ public class ExecutionRepository {
 
     public ExecutionSubmission submit(AnalysisSession session, String idempotencyKey, String traceId,
                                       CapabilityBinding binding, String datasetVersionSetId) {
+        return submit(session, idempotencyKey, traceId, binding, datasetVersionSetId, Map.of());
+    }
+
+    public ExecutionSubmission submit(AnalysisSession session, String idempotencyKey, String traceId,
+                                      CapabilityBinding binding, String datasetVersionSetId,
+                                      Map<String, Object> executionAssets) {
         requireBinding(binding);
         requireOptionalId(datasetVersionSetId, "datasetVersionSetId");
         String executionId = idempotencyKey == null ? UUID.randomUUID().toString()
@@ -60,9 +66,11 @@ public class ExecutionRepository {
         payload.put("ontologyVersionId", binding.ontologyVersionId());
         payload.put("capabilityBinding", binding.snapshot());
         if (session.savedContext().containsKey("initialObjectSelection")) {
-            payload.put("effectiveContext", Map.of("initialObjectSelection", session.savedContext().get("initialObjectSelection")));
+            payload.put("effectiveContext", executionContext(session,
+                    Map.of("initialObjectSelection", session.savedContext().get("initialObjectSelection"))));
         }
         if (datasetVersionSetId != null) payload.put("datasetVersionSetId", datasetVersionSetId);
+        if (!executionAssets.isEmpty()) payload.put("executionAssets", Map.copyOf(executionAssets));
         JobEntity row = new JobEntity();
         row.id = executionId;
         row.type = "analysis-execution";
@@ -99,13 +107,23 @@ public class ExecutionRepository {
                                                Map<String, Object> effectiveContext, String idempotencyKey,
                                                String traceId, CapabilityBinding binding,
                                                String datasetVersionSetId) {
+        return submitFollowUp(session, followUpId, referencedExecutionId, questionText, referencedConclusion,
+                effectiveContext, idempotencyKey, traceId, binding, datasetVersionSetId, Map.of());
+    }
+
+    public ExecutionSubmission submitFollowUp(AnalysisSession session, String followUpId,
+                                               String referencedExecutionId, String questionText,
+                                               Map<String, Object> referencedConclusion,
+                                               Map<String, Object> effectiveContext, String idempotencyKey,
+                                               String traceId, CapabilityBinding binding,
+                                               String datasetVersionSetId, Map<String, Object> executionAssets) {
         requireText(followUpId, "followUpId");
         requireText(referencedExecutionId, "referencedExecutionId");
         requireText(questionText, "questionText");
         requireText(traceId, "traceId");
         requireBinding(binding);
         requireOptionalId(datasetVersionSetId, "datasetVersionSetId");
-        Map<String, Object> context = effectiveContext == null ? Map.of() : Map.copyOf(effectiveContext);
+        Map<String, Object> context = executionContext(session, effectiveContext);
         Map<String, Object> conclusion = validatedReferencedConclusion(referencedConclusion);
         String executionId = idempotencyKey == null ? UUID.randomUUID().toString()
                 : UUID.nameUUIDFromBytes(("analysis-follow-up-execution:" + session.id() + ":" + followUpId
@@ -117,11 +135,21 @@ public class ExecutionRepository {
         payload.put("referencedExecutionId", referencedExecutionId);
         payload.put("referencedConclusion", conclusion);
         payload.put("effectiveContext", context);
+        if (!executionAssets.isEmpty()) payload.put("executionAssets", Map.copyOf(executionAssets));
         JobEntity row = job(executionId, session, payload, traceId);
         row.datasetVersionSetId = datasetVersionSetId;
         boolean created = jobs.insertIfAbsent(row) == 1;
         if (!created) requireSameIdentity(row, jobs.selectById(executionId));
         return new ExecutionSubmission(executionId, created);
+    }
+
+    private static Map<String, Object> executionContext(AnalysisSession session, Map<String, Object> prepared) {
+        var context = new LinkedHashMap<>(prepared == null ? Map.of() : prepared);
+        context.remove(AnalysisSession.READ_ONLY_SELECTION);
+        if (Boolean.TRUE.equals(session.savedContext().get(AnalysisSession.READ_ONLY_SELECTION))) {
+            context.put(AnalysisSession.READ_ONLY_SELECTION, true);
+        }
+        return Map.copyOf(context);
     }
 
     public Optional<ExecutionJob> claim(String workerId, Duration lease) {
@@ -145,6 +173,12 @@ public class ExecutionRepository {
                 throw new BackendException("JOB_PAYLOAD_INVALID",
                         "任务的数据版本集合字段与载荷不一致。");
             }
+            var context = new LinkedHashMap<>((followUp || row.payload.containsKey("effectiveContext"))
+                    ? objectMap(row.payload.get("effectiveContext"), "effectiveContext") : Map.of());
+            context.remove("executionAssets");
+            if (row.payload.containsKey("executionAssets")) {
+                context.put("executionAssets", objectMap(row.payload.get("executionAssets"), "executionAssets"));
+            }
             return Optional.of(new ExecutionJob(row.id, contract, required(row.sessionId, "sessionId"),
                     required(row.ownerUserId, "ownerUserId"), required(row.organizationId, "organizationId"),
                     stringList(row.payload.get("projectIds")), stringList(row.payload.get("areaIds")),
@@ -155,7 +189,7 @@ public class ExecutionRepository {
                     followUp ? requiredText(row.payload, "referencedExecutionId") : null,
                     followUp ? validatedReferencedConclusion(objectMap(
                             row.payload.get("referencedConclusion"), "referencedConclusion")) : Map.of(),
-                    (followUp || row.payload.containsKey("effectiveContext")) ? objectMap(row.payload.get("effectiveContext"), "effectiveContext") : Map.of(), workerId,
+                    Map.copyOf(context), workerId,
                     row.attemptCount, row.maxAttempts));
         } catch (BackendException error) {
             String traceId = nullableText(row.payload.get("traceId"));

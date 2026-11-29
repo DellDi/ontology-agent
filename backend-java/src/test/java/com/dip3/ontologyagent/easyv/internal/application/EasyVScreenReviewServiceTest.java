@@ -57,6 +57,20 @@ class EasyVScreenReviewServiceTest {
   }
 
   @Test
+  void explicitQuestionCreatesReadOnlySessionWithConfirmedPurpose() {
+    when(objects.browseCatalog(eq(viewer), any())).thenAnswer(call -> {
+      var request = call.<EasyVObjectReadService.CatalogRequest>getArgument(1);
+      return result(refs.stream().filter(ref -> ref.objectId().equals(request.objectId())).findFirst().orElseThrow());
+    });
+    String question = "用图有哪些差异？\n选中大屏的用途：运营复盘";
+    when(analyses.createObjectSession(eq(viewer), eq(question), any(), eq(selection), eq(true)))
+        .thenReturn(new AnalysisSession("session", "1", viewer.scope(), question, Map.of(), "pending", Instant.now(), Instant.now()));
+    assertEquals("session", service.start(viewer, "运营复盘", selection, "用图有哪些差异？"));
+    verify(objects, times(3)).browseCatalog(eq(viewer), any());
+    verify(analyses).createObjectSession(eq(viewer), eq(question), any(), eq(selection), eq(true));
+  }
+
+  @Test
   void invalidOrInjectedSelectionIsRejectedRatherThanWidened() {
     for (var raw : List.of(
         Map.of("datasetVersionSetId", "set", "references", List.of()),

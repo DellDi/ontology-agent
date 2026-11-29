@@ -11,10 +11,12 @@ import com.dip3.ontologyagent.execution.ExecutionRepository;
 import com.dip3.ontologyagent.execution.ExecutionSnapshot;
 import com.dip3.ontologyagent.execution.ExecutionSubmission;
 import com.dip3.ontologyagent.execution.WakeupPublisher;
+import com.dip3.ontologyagent.ingestion.api.DatasetVersionSet;
 import com.dip3.ontologyagent.ingestion.api.DatasetVersionSetRegistry;
 import com.dip3.ontologyagent.ontology.OntologyRepository;
 import com.dip3.ontologyagent.support.BackendException;
 import com.dip3.ontologyagent.semantic.api.InitialObjectSelection;
+import com.dip3.ontologyagent.semantic.api.ObjectSelection;
 import java.text.Normalizer;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,6 +68,11 @@ public final class AnalysisService {
   /** 领域入口已核对对象权限；这里保留正式能力和冻结范围，提交时再次校验。 */
   public AnalysisSession createObjectSession(AuthSession owner, String question, CapabilityId capabilityId,
       InitialObjectSelection selection) {
+    return createObjectSession(owner, question, capabilityId, selection, false);
+  }
+
+  public AnalysisSession createObjectSession(AuthSession owner, String question, CapabilityId capabilityId,
+      InitialObjectSelection selection, boolean readOnly) {
     if (question == null || question.isBlank() || question.length() > 300)
       throw new BackendException("INVALID_ANALYSIS_QUESTION", "检查问题需要 1–300 个字符。");
     var ontology = ontologies.currentPublished();
@@ -74,6 +81,7 @@ public final class AnalysisService {
     datasetVersionSets.requireFrozen(selection.datasetVersionSetId(), descriptor.requiredDataProductKeys());
     var context = new LinkedHashMap<>(initialContext(capabilityId));
     context.put("initialObjectSelection", selection.snapshot());
+    if (readOnly) context.put(AnalysisSession.READ_ONLY_SELECTION, true);
     return sessions.create(owner, question, context);
   }
 
@@ -88,15 +96,18 @@ public final class AnalysisService {
         capabilities.bind(capabilityId(session.savedContext()), ontology, owner);
     CapabilityDescriptor descriptor = capabilities.require(binding, ontology, owner);
     String datasetVersionSetId;
+    Map<String, Object> executionAssets = Map.of();
     if (session.savedContext().containsKey("initialObjectSelection")) {
       var selection = InitialObjectSelection.read(session.savedContext().get("initialObjectSelection"));
-      datasetVersionSets.requireFrozen(selection.datasetVersionSetId(), descriptor.requiredDataProductKeys());
+      var frozen = datasetVersionSets.requireFrozen(selection.datasetVersionSetId(), descriptor.requiredDataProductKeys());
+      executionAssets = capabilities.pinExecutionAssets(binding, selection.references().getFirst().objectKey(),
+          frozen.productVersionIds(), Boolean.TRUE.equals(session.savedContext().get(AnalysisSession.READ_ONLY_SELECTION)));
       datasetVersionSetId = selection.datasetVersionSetId();
     } else datasetVersionSetId = latestDatasetVersionSet(descriptor);
     String key = normalizeIdempotencyKey(idempotencyKey);
     ExecutionSubmission submission = datasetVersionSetId == null
         ? executions.submit(session, key, traceId, binding)
-        : executions.submit(session, key, traceId, binding, datasetVersionSetId);
+        : executions.submit(session, key, traceId, binding, datasetVersionSetId, executionAssets);
     if (!submission.created()) return submission.executionId();
     try {
       wakeups.publish(submission.executionId());
@@ -142,7 +153,7 @@ public final class AnalysisService {
   }
 
   /** Validates an inherited execution data binding without selecting newer product versions. */
-  public void validateDatasetVersionSet(
+  public DatasetVersionSet validateDatasetVersionSet(
       AuthSession owner, CapabilityBinding binding, String datasetVersionSetId) {
     if (binding == null) {
       throw new BackendException("CAPABILITY_BINDING_INVALID", "执行任务缺少能力绑定。");
@@ -153,13 +164,19 @@ public final class AnalysisService {
       if (datasetVersionSetId != null) {
         throw new BackendException("DATASET_VERSION_SET_UNEXPECTED", "当前能力不声明 canonical 数据产品。");
       }
-      return;
+      return null;
     }
     if (datasetVersionSetId == null) {
       throw new BackendException("DATASET_VERSION_SET_MISSING",
           "来源执行没有冻结的数据版本集合，不能保证事实可复核。");
     }
-    datasetVersionSets.requireFrozen(datasetVersionSetId, descriptor.requiredDataProductKeys());
+    return datasetVersionSets.requireFrozen(datasetVersionSetId, descriptor.requiredDataProductKeys());
+  }
+
+  public Map<String, Object> pinSelectedExecutionAssets(CapabilityBinding binding,
+      ObjectSelection selection, DatasetVersionSet frozen, boolean readOnlySelection) {
+    return capabilities.pinExecutionAssets(binding, selection.reference().objectKey(), frozen.productVersionIds(),
+        readOnlySelection);
   }
 
   public AnalysisSession ownedSession(String sessionId, AuthSession owner) {

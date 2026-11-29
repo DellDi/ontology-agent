@@ -25,9 +25,13 @@ public final class EasyVScreenReviewController {
   @PostMapping(path = "/api/easyv/workspace/prototypes/review", consumes = "application/json")
   public Map<String, String> start(@RequestBody Map<String, Object> body, HttpServletRequest request) {
     var viewer = auth.authenticate(request).orElseThrow(() -> new BackendException("AUTH_REQUIRED", "未登录。"));
-    if (!body.keySet().equals(Set.of("purpose", "selection")) || !(body.get("purpose") instanceof String purpose))
+    if (!Set.of("purpose", "selection", "question").containsAll(body.keySet()) || !(body.get("purpose") instanceof String purpose)
+        || body.containsKey("question") && !(body.get("question") instanceof String))
       throw new BackendException("OBJECT_SELECTION_INVALID", "检查请求必须包含用途和正式对象范围。");
-    return Map.of("sessionId", reviews.start(viewer, purpose, InitialObjectSelection.read(body.get("selection"))));
+    var selection = InitialObjectSelection.read(body.get("selection"));
+    return Map.of("sessionId", body.get("question") instanceof String question
+        ? reviews.start(viewer, purpose, selection, question)
+        : reviews.start(viewer, purpose, selection));
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)

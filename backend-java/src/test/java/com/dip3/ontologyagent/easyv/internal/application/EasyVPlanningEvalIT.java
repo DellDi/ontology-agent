@@ -1,13 +1,31 @@
 package com.dip3.ontologyagent.easyv.internal.application;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.dip3.ontologyagent.agent.AgentTurn;
+import com.dip3.ontologyagent.auth.AccessScope;
+import com.dip3.ontologyagent.auth.AuthSession;
+import com.dip3.ontologyagent.capability.api.CapabilityExecutionContext;
+import com.dip3.ontologyagent.capability.api.ResolvedScopeSnapshot;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVAnalysisTemplates;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVGenerationOntology;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVToolCatalog;
+import com.dip3.ontologyagent.execution.ExecutionRepository;
+import com.dip3.ontologyagent.ingestion.api.DatasetVersionSet;
+import com.dip3.ontologyagent.ontology.OntologyCatalog;
+import com.dip3.ontologyagent.prompt.api.PromptCatalog;
 import com.dip3.ontologyagent.semantic.api.CompiledSemanticQuery;
+import com.dip3.ontologyagent.semantic.api.ObjectQueryPort;
 import com.dip3.ontologyagent.semantic.api.QueryIntent;
 import com.dip3.ontologyagent.semantic.api.QueryIntentCodec;
 import com.dip3.ontologyagent.semantic.api.ResolvedTimeRange;
 import com.dip3.ontologyagent.semantic.api.SemanticModel;
+import com.dip3.ontologyagent.semantic.api.SemanticQueryCompiler;
+import com.dip3.ontologyagent.semantic.api.SqlTemplateQueryPort;
 import com.dip3.ontologyagent.support.BackendException;
+import com.dip3.ontologyagent.support.JsonCodec;
 import com.dip3.ontologyagent.support.MigrationTestSupport;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,6 +46,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContextInitializer;
@@ -112,6 +132,7 @@ class EasyVPlanningEvalIT {
 
   @Autowired EasyVSemanticAgent agent;
   @Autowired SemanticModel semantic;
+  @Autowired PromptCatalog prompts;
   @Autowired org.springframework.context.ApplicationContext application;
   @MockitoSpyBean EasyVAnalysisModel model;
   @MockitoSpyBean org.springframework.ai.openai.OpenAiChatModel provider;
@@ -130,6 +151,61 @@ class EasyVPlanningEvalIT {
       var response = (reactor.core.publisher.Flux<org.springframework.ai.chat.model.ChatResponse>) invocation.callRealMethod();
       return response.doOnNext(chunk -> providerChunks.add(chunk.getResult().getOutput().getText()));
     }).when(provider).stream(org.mockito.ArgumentMatchers.any(org.springframework.ai.chat.prompt.Prompt.class));
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {
+      "true|在所选的两张大屏里，实际使用的图表与当前冻结的场景推荐有哪些差异？请定位到区域。",
+      "false|只按我这次填写的新用途，判断两张大屏的用图是否适合。不要按组件原来留存的场景对照推荐。"
+  })
+  void realModelChoosesTheRegisteredTemplateForSelectedScreens(boolean expectTemplate, String question) {
+    String ontologyId = "ontology-java-multidomain-v2";
+    String layout = "easyv-prototype-layout";
+    String setId = "planning-template-test-set";
+    var versions = new LinkedHashMap<String, String>();
+    EasyVGenerationOntology.REQUIRED_DATA_PRODUCT_KEYS.forEach(key -> versions.put(key, "v-" + key));
+    versions.put(layout, "v-" + layout);
+    var template = EasyVAnalysisTemplates.CHART_RECOMMENDATION;
+    template.sources().forEach(source -> versions.put(source.objectKey(), "v-" + source.objectKey()));
+    var principal = new AuthSession("eval-auth", "1", "评测用户",
+        new AccessScope("eval-org", List.of(), List.of(), List.of()), Instant.MAX);
+    var scope = new ResolvedScopeSnapshot("easyv", 2, Map.of("userId", "1", "accessMode", "all"));
+    var scopes = mock(EasyVScopeResolver.class);
+    when(scopes.executionPrincipal(principal)).thenReturn(principal);
+    when(scopes.resolveScope(principal)).thenReturn(scope);
+    var queries = mock(SqlTemplateQueryPort.class);
+    when(queries.available()).thenReturn(true);
+    var selections = new EasyVObjectSelectionService(null, null, null, semantic);
+    var tools = new EasyVAgentTools(mock(EasyVObjectReadService.class), mock(EasyVSchemeAssessmentService.class),
+        selections, scopes, semantic, new JsonCodec(), queries, prompts);
+    var pins = tools.pinTemplates(layout, versions, ontologyId);
+    Instant anchor = Instant.parse("2026-11-28T04:00:00Z");
+    var turn = new AgentTurn(ExecutionRepository.INITIAL_EXECUTION_CONTRACT, "eval-session",
+        question + "\n选中大屏的用途：日常运营异常排查",
+        null, null, Map.of(), Map.of("executionAssets", pins, "readOnlySelection", true), anchor);
+    var ontology = new OntologyCatalog(ontologyId, "2.0.0", List.of(), List.of(), List.of(), List.of(),
+        List.of(), List.of(), List.of());
+    var context = new CapabilityExecutionContext(principal, turn, "eval-execution", ontology, setId,
+        "eval-topic", "eval-worker");
+    var screens = List.of("a", "b").stream().map(id ->
+        new ObjectQueryPort.Row(new ObjectQueryPort.Reference(layout, id, versions.get(layout)),
+            Map.<String, Object>of("appId", id, "pageTitle", "评测大屏 " + id, "parseStatus", "ok"))).toList();
+    var run = tools.openBatch(context, scope, versions, screens, List.of());
+    var frozen = new DatasetVersionSet(setId, versions, anchor, DatasetVersionSet.Status.FROZEN, anchor, anchor, "eval");
+    var planner = new EasyVToolCallPlanner(model, semantic, new SemanticQueryCompiler(semantic), selections);
+    try {
+      var plan = planner.plan(turn, null, List.of(), EasyVSemanticAgent.MAX_QUERIES, EasyVSemanticAgent.MAX_TOOL_CALLS,
+          System.nanoTime() + EasyVSemanticAgent.EXECUTION_TIMEOUT_MILLIS * 1_000_000L, run, frozen);
+      assertTrue(expectTemplate
+          ? plan.size() == 1 && EasyVToolCatalog.SQL_TEMPLATE.equals(plan.getFirst().tool())
+              && Map.of("templateId", template.id()).equals(plan.getFirst().input())
+          : plan.stream().noneMatch(call -> EasyVToolCatalog.SQL_TEMPLATE.equals(call.tool())),
+          () -> "专题工具与问题口径不符：" + planningDecisions);
+    } catch (BackendException error) {
+      if (expectTemplate || !Set.of("EASYV_CLARIFICATION_REQUIRED", "EASYV_QUESTION_UNSUPPORTED").contains(error.code())) {
+        throw error;
+      }
+    }
   }
 
   @Test

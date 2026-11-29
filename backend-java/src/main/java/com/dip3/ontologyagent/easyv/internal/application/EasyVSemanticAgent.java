@@ -1,6 +1,8 @@
 package com.dip3.ontologyagent.easyv.internal.application;
 
 import com.dip3.ontologyagent.agent.AgentTurn;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVToolCatalog;
+import com.dip3.ontologyagent.analysis.AnalysisSession;
 import com.dip3.ontologyagent.auth.AuthSession;
 import com.dip3.ontologyagent.capability.api.CapabilityExecutionContext;
 import com.dip3.ontologyagent.capability.api.ExecutionProgress;
@@ -88,6 +90,12 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
   record ExecutedTool(String id, EasyVAgentTools.Output output) {}
 
   @Override
+  public Map<String, Object> pinExecutionAssets(String selectedObjectKey, Map<String, String> productVersions,
+                                                String ontologyVersionId) {
+    return tools.pinTemplates(selectedObjectKey, productVersions, ontologyVersionId);
+  }
+
+  @Override
   public WorkflowResult execute(AuthSession principal, AgentTurn turn, String executionId, OntologyCatalog ontology,
                                 String datasetVersionSetId, ResolvedScopeSnapshot scope, String traceId,
                                 String leaseOwner, ExecutionProgress progress) {
@@ -104,8 +112,11 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
 
     if (!turn.followUp() && turn.effectiveContext().containsKey("initialObjectSelection")) {
       var initial = InitialObjectSelection.read(turn.effectiveContext().get("initialObjectSelection"));
+      var context = new LinkedHashMap<>(turn.effectiveContext());
+      context.remove("initialObjectSelection");
+      context.put("objectSelection", initial.bind(executionId).snapshot());
       turn = new AgentTurn(turn.contract(), turn.sessionId(), turn.questionText(), null, null, Map.of(),
-          Map.of("objectSelection", initial.bind(executionId).snapshot()), turn.anchoredAt());
+          context, turn.anchoredAt());
     }
 
     Map<String, Object> auditInput = new LinkedHashMap<>();
@@ -116,6 +127,10 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
     if (turn.effectiveContext().get("objectSelection") != null) {
       auditInput.put("objectSelection", turn.effectiveContext().get("objectSelection"));
     }
+    if (turn.effectiveContext().containsKey("executionAssets")) {
+      auditInput.put("executionAssets", turn.effectiveContext().get("executionAssets"));
+    }
+    if (turn.readOnlySelection()) auditInput.put(AnalysisSession.READ_ONLY_SELECTION, true);
     String invocationId = recorder.start(turn.sessionId(), executionId, principal.userId(), "easyv-semantic-agent",
         EasyVInvocationContract.TOOL_NAME, EasyVInvocationContract.CONTRACT.invocationType(), null, auditInput,
         traceId, leaseOwner);
@@ -243,7 +258,8 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
         List<Map<String, Object>> observations =
             evidenceValidator.projections(executed, objectResults, currentEvidence, true);
         compiled = planner.plan(turn, selectedObject, observations,
-            MAX_QUERIES - executed.size(), MAX_TOOL_CALLS - performedCalls.size(), deadline, objectRun, versionSet);
+            MAX_QUERIES - (int) performedCalls.stream().filter(ToolCall::consumesQuery).count(),
+            MAX_TOOL_CALLS - performedCalls.size(), deadline, objectRun, versionSet);
         for (ToolCall call : compiled) {
           if (performedCalls.stream().anyMatch(prev -> prev.tool().equals(call.tool()) && prev.identity().equals(call.identity()))) {
             throw new BackendException("AGENT_TOOL_REPEATED", "EasyV 规划重复了本轮已执行的调用，请明确新的分析范围。");
@@ -283,7 +299,7 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
       Consumer<String> sink = throttled(progress);
       for (int attempt = 1; attempt <= 2 && references == null; attempt += 1) {
         try {
-          answer = objectRun.batchSelected()
+          answer = objectRun.batchReview()
               ? assembler.batchReviewAnswer(objectRun.batchCoverageLabel(), dataScope, objectResults)
               : model.compose(new ComposeRequest(turn.questionText(), dataScope,
                   evidenceValidator.projections(executed, objectResults, evidence, false),
@@ -357,6 +373,7 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
         "input", QueryIntentCodec.write(compiled.intent())));
     Map<String, Object> input = new LinkedHashMap<>();
     input.put("id", id);
+    input.put("toolVersion", EasyVAgentTools.requireTool(EasyVToolCatalog.METRICS).version());
     input.put("intent", QueryIntentCodec.write(compiled.intent()));
     input.put("productVersions", access.productVersions());
     input.put("scope", access.scope());
@@ -367,7 +384,7 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
         "to", compiled.compareRange().to().toString(),
         "description", compiled.compareRange().description()));
     String invocationId = recorder.start(turn.sessionId(), executionId, principal.userId(), "easyv-semantic-agent",
-        "query_metrics", "subtool", parentInvocationId, input, traceId, leaseOwner);
+        EasyVToolCatalog.METRICS, "subtool", parentInvocationId, input, traceId, leaseOwner);
     try {
       remainingMillis(deadline);
       SemanticQueryResult result = queries.execute(compiled, access);
@@ -404,9 +421,11 @@ public final class EasyVSemanticAgent implements EasyVMainAgent {
                                                AgentTurn turn, AuthSession principal, String executionId, String parent,
                                                String traceId, String leaseOwner, long deadline,
                                                ExecutionProgress progress) {
-    String label = EasyVToolCallPlanner.toolLabel(call.tool());
+    var definition = EasyVAgentTools.requireTool(call.tool());
+    String label = definition.label();
     Map<String, Object> input = new LinkedHashMap<>();
     input.put("id", id);
+    input.put("toolVersion", definition.version());
     input.put("toolInput", call.input());
     input.put("executionId", executionId);
     input.put("datasetVersionSetId", run.datasetVersionSetId());

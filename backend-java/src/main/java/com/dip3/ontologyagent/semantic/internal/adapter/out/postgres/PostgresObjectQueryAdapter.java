@@ -92,9 +92,33 @@ public class PostgresObjectQueryAdapter implements ObjectQueryPort {
         QueryIntent.Operator.EQUALS, List.of(value.toString())), false);
   }
 
+  record TemplateStatement(String sql, Map<String, Object> parameters, Set<String> products) {}
+
+  TemplateStatement prepare(SqlTemplate template, SemanticQueryPort.AccessContext access,
+                            Map<String, List<QueryIntent.Filter>> filters) {
+    Plan plan = new Plan(access);
+    var aliases = template.sources().stream().map(SqlTemplate.Source::alias).toList();
+    if (!aliases.containsAll(filters.keySet())) throw invalid("查询过滤引用了未声明的模板来源。");
+    List<String> sources = new ArrayList<>();
+    for (var source : template.sources()) {
+      var object = model.require(source.objectKey());
+      List<String> conditions = new ArrayList<>();
+      conditions.add(plan.membership(object, "o", new HashSet<>()));
+      conditions.add(plan.scope(object, "o"));
+      conditions.addAll(plan.filters(object, filters.getOrDefault(source.alias(), List.of())));
+      String columns = String.join(", ", source.properties().stream().map(key ->
+          expression(queryProperty(object, key), "o") + " AS \"" + key + "\"").toList());
+      sources.add(source.alias() + " AS (SELECT " + columns + " FROM " + object.table() + " o WHERE "
+          + String.join(" AND ", conditions) + ")");
+    }
+    String sql = "WITH " + String.join(", ", sources) + " SELECT * FROM (" + template.select() + ") AS template_result";
+    return new TemplateStatement(sql, Map.copyOf(plan.parameters), Set.copyOf(plan.products));
+  }
+
   private final class Plan {
     private final SemanticQueryPort.AccessContext access;
     private final Map<String, Object> parameters = new LinkedHashMap<>();
+    private final Set<String> products = new LinkedHashSet<>();
     private int aliasIndex;
     Plan(SemanticQueryPort.AccessContext access) {
       if (access == null) throw invalid("缺少冻结版本与范围上下文。");
@@ -106,6 +130,7 @@ public class PostgresObjectQueryAdapter implements ObjectQueryPort {
       return ":" + key;
     }
     String version(OntologyObjectType object) {
+      products.add(object.productKey());
       String version = access.productVersions().get(object.productKey());
       if (version == null || version.isBlank()) throw new BackendException("DATASET_VERSION_SET_INCOMPLETE",
           "冻结集合缺少对象产品：" + object.productKey());

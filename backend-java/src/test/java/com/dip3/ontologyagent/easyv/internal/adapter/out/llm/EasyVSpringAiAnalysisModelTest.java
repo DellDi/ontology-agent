@@ -124,6 +124,23 @@ class EasyVSpringAiAnalysisModelTest {
   }
 
   @Test
+  void composerReceivesTheTemplateCoverageAndInterpretation() {
+    String interpretation = "按组件留存场景与当前冻结推荐对照";
+    String coverage = "所选原型中已物化且可定位到区域的组件";
+    var result = Map.<String, Object>of("id", "q1", "tool", "query_template", "coverage", coverage,
+        "interpretation", interpretation, "rows", List.of(Map.of("status", "首选", "componentCount", 1)));
+    when(stream.content()).thenReturn(Flux.just("{\"answer\":\"按组件留存场景对照，有 1 个首选组件\",\"citations\":[]}"));
+    model.compose(new ComposeRequest("实际用图与推荐有何差异？", "所选大屏", List.of(result), List.of(), 1000), ignored -> {});
+    var system = ArgumentCaptor.forClass(String.class);
+    var input = ArgumentCaptor.forClass(String.class);
+    verify(prompt).system(system.capture());
+    verify(prompt).user(input.capture());
+    assertTrue(system.getValue().contains("向用户说明 coverage 的实际覆盖范围"));
+    assertTrue(input.getValue().contains(interpretation));
+    assertTrue(input.getValue().contains(coverage));
+  }
+
+  @Test
   void composeKeepsReadOriginalTextAsRealLinesWithoutAddingAModelCall() {
     String original = "CPU 利用率：环形占比图，模拟数据\n内存利用率：环形占比图，模拟数据\n存储利用率：数值总览";
     var results = List.<Map<String, Object>>of(

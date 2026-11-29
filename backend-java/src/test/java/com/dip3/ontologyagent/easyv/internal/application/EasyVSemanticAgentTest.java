@@ -38,10 +38,13 @@ import com.dip3.ontologyagent.ingestion.api.DatasetVersionSet;
 import com.dip3.ontologyagent.ingestion.api.DatasetVersionSetRegistry;
 import com.dip3.ontologyagent.ontology.OntologyCatalog;
 import com.dip3.ontologyagent.semantic.api.CompiledSemanticQuery;
+import com.dip3.ontologyagent.semantic.api.ObjectQueryPort;
 import com.dip3.ontologyagent.semantic.api.QueryIntent;
 import com.dip3.ontologyagent.semantic.api.SemanticModel;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryCompiler;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort;
+import com.dip3.ontologyagent.prompt.api.PromptCatalog;
+import com.dip3.ontologyagent.semantic.api.SqlTemplateQueryPort;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort.AccessContext;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort.DataCoverage;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort.Scope;
@@ -131,7 +134,7 @@ class EasyVSemanticAgentTest {
     var semantic = SemanticModel.discover();
     when(scopes.executionPrincipal(any())).thenReturn(principal());
     when(scopes.resolveScope(any())).thenReturn(ALL);
-    var realTools = new EasyVAgentTools(objects, assessments, new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec());
+    var realTools = new EasyVAgentTools(objects, assessments, new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
     agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets, recorder, selections, realTools);
     var layout = new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Row(
         new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference("easyv-prototype-layout", "a", "v-easyv-prototype-layout"), Map.of("appId", "a"));
@@ -186,7 +189,7 @@ class EasyVSemanticAgentTest {
     when(scopes.resolveScope(any())).thenReturn(ALL);
     var realTools = new EasyVAgentTools(objects, mock(EasyVSchemeAssessmentService.class),
         new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic,
-        new com.dip3.ontologyagent.support.JsonCodec());
+        new com.dip3.ontologyagent.support.JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
     agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets, recorder, selections, realTools);
     String key = "easyv-prototype-component";
     when(objects.readDuringExecution(any(), eq(ALL), any())).thenAnswer(call -> {
@@ -225,7 +228,7 @@ class EasyVSemanticAgentTest {
     when(scopes.resolveScope(any())).thenReturn(ALL);
     var realTools = new EasyVAgentTools(objects, mock(EasyVSchemeAssessmentService.class),
         new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic,
-        new com.dip3.ontologyagent.support.JsonCodec());
+        new com.dip3.ontologyagent.support.JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
     agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets, recorder, selections, realTools);
     Map<String, Object> appCountIntent = Map.of("object", "easyv-ai-application", "measures", List.of("count"),
         "time", Map.of("expression", Map.of("sourceText", "11 月 20 日之后", "kind", "absolute",
@@ -797,7 +800,7 @@ class EasyVSemanticAgentTest {
     when(scopes.executionPrincipal(any())).thenReturn(principal());
     when(scopes.resolveScope(any())).thenReturn(ALL);
     var realTools = new EasyVAgentTools(objects, mock(EasyVSchemeAssessmentService.class),
-        new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec());
+        new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
     agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets, recorder, selections, realTools);
     var ref = new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference("easyv-prototype-layout", "a", "v-easyv-prototype-layout");
     var selection = new com.dip3.ontologyagent.semantic.api.ObjectSelection("execution-0", "easyv-set-1", ref);
@@ -852,7 +855,7 @@ class EasyVSemanticAgentTest {
     var semantic = SemanticModel.discover();
     when(scopes.executionPrincipal(any())).thenReturn(principal()); when(scopes.resolveScope(any())).thenReturn(ALL);
     var realTools = new EasyVAgentTools(objects, mock(EasyVSchemeAssessmentService.class),
-        new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec());
+        new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
     agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets, recorder, selections, realTools);
     var rows = List.of("a", "b", "c").stream().map(id -> new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Row(
         new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference("easyv-prototype-layout", id, "v-easyv-prototype-layout"), Map.<String, Object>of("appId", id, "pageTitle", "运营大屏" + id))).toList();
@@ -881,6 +884,90 @@ class EasyVSemanticAgentTest {
     assertEquals("3 张大屏的检查与改进", result.plan().get("_objectSelectionLabel"));
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void initialScreenAnalysisUsesTheQueuedPromptInPlanningAndAudit(boolean multiScreen) {
+    var objects = mock(EasyVObjectReadService.class);
+    var scopes = mock(EasyVScopeResolver.class);
+    var templateQueries = mock(SqlTemplateQueryPort.class);
+    var prompts = mock(PromptCatalog.class);
+    var semantic = SemanticModel.discover();
+    when(scopes.executionPrincipal(any())).thenReturn(principal());
+    when(scopes.resolveScope(any())).thenReturn(ALL);
+    when(templateQueries.available()).thenReturn(true);
+    var realTools = new EasyVAgentTools(objects, mock(EasyVSchemeAssessmentService.class),
+        new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic,
+        new com.dip3.ontologyagent.support.JsonCodec(), templateQueries, prompts);
+    agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets,
+        recorder, selections, realTools);
+    String ontologyVersion = ontology().versionId();
+    String promptKey = "easyv-chart-recommendation-planner";
+    var queuedPrompt = new PromptCatalog.Version(promptKey, 1, ontologyVersion,
+        "排队时的专题指引 {{templateId}}", java.util.Set.of("templateId"));
+    when(prompts.active(promptKey, ontologyVersion)).thenReturn(queuedPrompt);
+    when(prompts.pinned(promptKey, 1, ontologyVersion)).thenReturn(queuedPrompt);
+    var versions = new java.util.HashMap<>(datasets.requireFrozen("easyv-set-1",
+        EasyVGenerationOntology.REQUIRED_DATA_PRODUCT_KEYS).productVersionIds());
+    versions.putAll(Map.of("easyv-chart-type", "chart-v", "easyv-chart-priority", "priority-v"));
+    when(datasets.requireFrozen("easyv-set-1", EasyVGenerationOntology.REQUIRED_DATA_PRODUCT_KEYS)).thenReturn(
+        new DatasetVersionSet("easyv-set-1", versions, CAPTURED, DatasetVersionSet.Status.FROZEN, CAPTURED, CAPTURED, "test"));
+    var pins = agent.pinExecutionAssets("easyv-prototype-layout", versions, ontologyVersion);
+    var screen = new ObjectQueryPort.Row(
+        new ObjectQueryPort.Reference("easyv-prototype-layout", "a", "v-easyv-prototype-layout"),
+        Map.of("appId", "a", "pageTitle", "运营大屏", "parseStatus", "ok"));
+    var second = new ObjectQueryPort.Row(
+        new ObjectQueryPort.Reference("easyv-prototype-layout", "b", "v-easyv-prototype-layout"),
+        Map.of("appId", "b", "pageTitle", "销售大屏", "parseStatus", "ok"));
+    var screens = multiScreen ? List.of(screen, second) : List.of(screen);
+    var initial = new com.dip3.ontologyagent.semantic.api.InitialObjectSelection("easyv-set-1",
+        screens.stream().map(ObjectQueryPort.Row::reference).toList());
+    when(selections.requireDuringExecution(any(), eq(ALL), eq(initial.bind("execution-1"))))
+        .thenReturn(new EasyVObjectSelectionService.Selected(ALL, screen, screens));
+    if (!multiScreen) {
+      when(objects.readDuringExecution(any(), eq(ALL), any())).thenReturn(new EasyVObjectReadService.Result(
+          "execution-1", "easyv-set-1", ontologyVersion,
+          new ObjectQueryPort.Page("easyv-prototype-layout", List.of(screen), 1, 0, false), null,
+          new EasyVObjectReadService.ObjectTypeView("easyv-prototype-layout", "大屏", List.of(), List.of()),
+          Map.of(), null, null, Map.of()));
+    }
+    when(templateQueries.execute(any(), any(), any())).thenReturn(new SqlTemplateQueryPort.Result(
+        List.of(Map.of("blockKey", "a:b", "screen", "运营大屏", "region", "区域", "status", "首选", "componentCount", 3L)),
+        java.util.Set.of("easyv-prototype-component", "easyv-prototype-block", "easyv-chart-type", "easyv-chart-priority")));
+    when(model.plan(any())).thenReturn(new PlanDecision(PlanStatus.READY, List.of(Map.of("tool", "query_template",
+        "input", Map.of("templateId", "chart-recommendation-comparison"))), null, List.of()), finished());
+    String queryId = multiScreen ? "q1" : "q2";
+    when(model.compose(any(), any())).thenReturn(answer(List.of(new Citation(queryId, 0, "componentCount"))));
+
+    var turn = new AgentTurn(ExecutionRepository.INITIAL_EXECUTION_CONTRACT, "session-1",
+        "所选大屏实际用图和当前冻结推荐有哪些差异？", null, null, Map.of(),
+        Map.of("initialObjectSelection", initial.snapshot(), "executionAssets", pins, "readOnlySelection", true), ANCHOR);
+    var result = run(turn, ALL);
+
+    var planned = ArgumentCaptor.forClass(PlanRequest.class);
+    verify(model, times(2)).plan(planned.capture());
+    assertTrue(planned.getAllValues().stream().allMatch(plan -> plan.tools().stream().anyMatch(tool ->
+        "query_template".equals(tool.get("name")) && tool.get("input").toString().contains("排队时的专题指引"))));
+    assertTrue(planned.getAllValues().stream().flatMap(plan -> plan.tools().stream())
+        .noneMatch(tool -> "preview_block_improvement".equals(tool.get("name"))));
+    var ids = screens.stream().map(row -> row.reference().objectId()).toList();
+    var scope = List.of(new QueryIntent.Filter("appId", QueryIntent.Operator.EQUALS, ids));
+    verify(templateQueries).execute(any(), any(), eq(Map.of("components", scope, "blocks", scope)));
+    if (multiScreen) {
+      verify(objects, never()).readDuringExecution(any(), any(), any());
+      assertEquals("2 张大屏的只读分析", result.plan().get("_objectSelectionLabel"));
+    }
+    assertEquals(3, planned.getAllValues().getLast().remainingQueries());
+    verify(recorder).start(anyString(), eq("execution-1"), anyString(), anyString(), anyString(), anyString(), isNull(),
+        argThat(input -> pins.equals(input.get("executionAssets"))), anyString(), eq("worker-1"));
+    verify(recorder).succeedWhileLeased(eq("child-query_template-" + queryId),
+        argThat(output -> queuedPrompt.id().equals(output.get("promptVersionId"))
+            && output.get("interpretation").toString().contains("用户填写的大屏用途仅供理解问题")),
+        eq("execution-1"), eq("worker-1"));
+    assertTrue(result.evidence().stream().anyMatch(item -> item.source().equals(EasyVSemanticAgent.QUERY_EVIDENCE_PREFIX + queryId)));
+    assertTrue(result.renderBlocks().stream().anyMatch(block -> "bar".equals(block.get("chartType"))
+        && block.get("title").toString().contains("按组件留存场景")));
+  }
+
   @Test
   void batchReviewAutomaticallyInspectsAllRegionsAndRecordsOneFrozenBulkCallBeforeTheModelPlans() throws Exception {
     var fixture = new com.fasterxml.jackson.databind.ObjectMapper().readValue(java.nio.file.Files.readString(
@@ -892,7 +979,7 @@ class EasyVSemanticAgentTest {
     var objects = mock(EasyVObjectReadService.class); var scopes = mock(EasyVScopeResolver.class);
     var assessments = mock(EasyVSchemeAssessmentService.class); var semantic = SemanticModel.discover();
     when(scopes.executionPrincipal(any())).thenReturn(principal()); when(scopes.resolveScope(any())).thenReturn(ALL);
-    var realTools = new EasyVAgentTools(objects, assessments, new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec());
+    var realTools = new EasyVAgentTools(objects, assessments, new EasyVObjectSelectionService(null, null, null, semantic), scopes, semantic, new com.dip3.ontologyagent.support.JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
     agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), queries, datasets, recorder, selections, realTools);
     var screens = List.of("a", "b", "c").stream().map(id -> new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Row(
         new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference("easyv-prototype-layout", id, "v-easyv-prototype-layout"), Map.<String,Object>of("appId", id, "pageTitle", "运营大屏" + id))).toList();

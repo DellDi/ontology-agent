@@ -98,7 +98,9 @@ export function buildChatTurns(
       clarification: null,
       resolvedQueries: [],
       ...(followUp.mergedContext?.objectSelection ? {objectSelection: followUp.mergedContext.objectSelection,
-        objectSelectionLabel: followUp.mergedContext.objectSelection.additionalReferences?.length ? `${followUp.mergedContext.objectSelection.additionalReferences.length + 1} 张大屏的检查与改进` : '所选对象'} : {}),
+        objectSelectionLabel: followUp.mergedContext.objectSelection.additionalReferences?.length
+          ? `${followUp.mergedContext.objectSelection.additionalReferences.length + 1} 张大屏的${aggregate.session.savedContext.readOnlySelection === true ? '只读分析' : '检查与改进'}`
+          : '所选对象'} : {}),
     });
   }
 

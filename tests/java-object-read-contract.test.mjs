@@ -355,6 +355,12 @@ test('目录检查 | 正式冻结引用发起会话，拒绝伪执行、重复�
     {...selection, references:[{...selection.references[0],properties:{owner:'forged'}}]},
   ]) await assert.rejects(() => catalog.startCatalogReview(invalid, '运营复盘'));
   assert.equal(globalThis.fetch.mock.calls.length, 1, '非法范围不得发出请求');
+  const question = '实际用图与当前场景推荐有哪些差异？';
+  assert.equal(validate({ purpose:'运营复盘', selection, question }), true, ajv.errorsText());
+  assert.equal(await catalog.startCatalogReview(selection, '运营复盘', question), sessionId);
+  assert.deepEqual(JSON.parse(globalThis.fetch.mock.calls[1].arguments[1].body), { purpose:'运营复盘', selection, question });
+  await assert.rejects(() => catalog.startCatalogReview(selection, '运营复盘', ' '));
+  assert.equal(globalThis.fetch.mock.calls.length, 2);
   globalThis.fetch.mock.mockImplementation(async () => new Response(JSON.stringify({error:'权限已收回',traceId:'trace-review'}),{status:403}));
   await assert.rejects(() => catalog.startCatalogReview(selection, '运营复盘'), /权限已收回.*trace-review/);
 });

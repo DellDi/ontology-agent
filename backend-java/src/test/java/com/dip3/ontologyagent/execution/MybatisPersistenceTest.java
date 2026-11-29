@@ -23,11 +23,17 @@ import com.dip3.ontologyagent.semantic.api.SemanticQueryCompiler;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort.SemanticQueryResult;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort.DataCoverage;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryPort;
+import com.dip3.ontologyagent.prompt.api.PromptCatalog;
+import com.dip3.ontologyagent.semantic.api.SqlTemplateQueryPort;
 import com.dip3.ontologyagent.ontology.OntologyCatalog;
 import com.dip3.ontologyagent.support.JsonCodec;
 import com.dip3.ontologyagent.analysis.AnalysisService;
 import com.dip3.ontologyagent.auth.AccessScope;
 import com.dip3.ontologyagent.auth.AuthSession;
+import com.dip3.ontologyagent.auth.AuthIdentity;
+import com.dip3.ontologyagent.auth.AuthSessionRepository;
+import com.dip3.ontologyagent.auth.CookieSessionAuthenticator;
+import com.dip3.ontologyagent.auth.IdentityAccountService;
 import com.dip3.ontologyagent.capability.api.CapabilityRegistry;
 import com.dip3.ontologyagent.support.BackendException;
 import com.dip3.ontologyagent.integration.erp.ErpEvidenceMapper;
@@ -43,6 +49,9 @@ import com.dip3.ontologyagent.support.MigrationTestSupport;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import jakarta.servlet.http.Cookie;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -75,6 +84,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Testcontainers
 @SpringBootTest(properties = {
@@ -131,6 +144,62 @@ class MybatisPersistenceTest {
     @Autowired ChatMemory chatMemory;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired EasyVAgentTools easyvTools;
+    @Autowired WebApplicationContext webContext;
+    @Autowired AuthSessionRepository authSessions;
+    @Autowired CookieSessionAuthenticator cookieAuth;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void promptAdminRoutesPublishAndRollbackWithLiveSessionAndOntology() throws Exception {
+        String ontologyId = "ontology-java-multidomain-v2";
+        jdbc.update("""
+            insert into platform.ontology_versions
+              (id,semver,display_name,status,published_at,created_by,created_at,updated_at)
+            values (?, '2.0.0', 'Prompt 测试本体', 'deprecated', now(), 'test', now(), now())
+            on conflict (id) do nothing
+            """, ontologyId);
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        var admin = authSessions.create(new AuthIdentity("prompt-admin", "Prompt 管理员",
+            new AccessScope("org-1", List.of(), List.of(), List.of(IdentityAccountService.PLATFORM_ADMIN))));
+        var analyst = authSessions.create(new AuthIdentity("prompt-analyst", "业务用户",
+            new AccessScope("org-1", List.of(), List.of(), List.of("analyst"))));
+        var adminCookie = new Cookie(CookieSessionAuthenticator.COOKIE_NAME, cookieAuth.createCookieValue(admin.sessionId()));
+        var analystCookie = new Cookie(CookieSessionAuthenticator.COOKIE_NAME, cookieAuth.createCookieValue(analyst.sessionId()));
+        String path = "/api/admin/prompts/easyv-chart-recommendation-planner/versions";
+        String payload = """
+            {"expectedActiveVersion":1,"ontologyVersionId":"ontology-java-multidomain-v2",
+             "content":"对照实际用图时调用 {{templateId}}"}
+            """;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(post(path).cookie(analystCookie).contentType("application/json").content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(adminCookie).contentType("application/json").content("{"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PROMPT_REQUEST_INVALID"));
+        mvc.perform(get(path).cookie(adminCookie)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeVersion").value(1));
+        jdbc.update("""
+            insert into platform.ontology_versions (id,semver,display_name,status,created_by,created_at,updated_at)
+            values ('prompt-review-draft', '0.0.1', '未发布本体', 'draft', 'test', now(), now())
+            """);
+        mvc.perform(post(path).cookie(adminCookie).contentType("application/json")
+                .content(payload.replace(ontologyId, "prompt-review-draft")))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.code").value("ONTOLOGY_PIN_NOT_PUBLISHED"));
+        mvc.perform(post(path).cookie(adminCookie).contentType("application/json").content(payload))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.id").value("easyv-chart-recommendation-planner:2"))
+            .andExpect(jsonPath("$.createdBy").value("prompt-admin"))
+            .andExpect(jsonPath("$.createdAt").isString());
+        mvc.perform(get(path).cookie(adminCookie)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeVersion").value(2))
+            .andExpect(jsonPath("$.versions[0].createdBy").value("prompt-admin"))
+            .andExpect(jsonPath("$.versions[1].createdBy").value("migration"));
+        mvc.perform(post(path + "/1/activate").cookie(adminCookie).contentType("application/json")
+                .content("{\"expectedActiveVersion\":2}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get(path).cookie(adminCookie)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeVersion").value(1)).andExpect(jsonPath("$.versions.length()").value(2));
+    }
 
     @Test
     void mybatisMappingsPreserveScopeIdempotencyLeaseEventsSnapshotAndAudit() {
@@ -231,11 +300,16 @@ class MybatisPersistenceTest {
         AuthSession owner = new AuthSession("auth-easyv-" + suffix, userId, "测试用户",
                 new AccessScope("easyv-org-" + suffix, List.of(), List.of(), List.of("EASYV_ANALYST")),
                 Instant.now().plusSeconds(3600));
-        var session = sessions.create(owner, "分析大屏生成质量", Map.of(
+        String versionSetId = "easyv-set-" + suffix;
+        var selected = new com.dip3.ontologyagent.semantic.api.InitialObjectSelection(versionSetId, List.of(
+                new ObjectQueryPort.Reference("easyv-prototype-layout", "app-a", "layouts"),
+                new ObjectQueryPort.Reference("easyv-prototype-layout", "app-b", "layouts")));
+        var session = sessions.create(owner, "对照所选大屏的用图", Map.of(
                 "_executionContract", ExecutionRepository.EXECUTION_CONTRACT,
+                "initialObjectSelection", selected.snapshot(),
+                "readOnlySelection", true,
                 "_capabilityId", Map.of("domainKey", EASYV_ID.domainKey(), "capabilityKey", EASYV_ID.capabilityKey())));
         var expected = easyvBinding(owner, "ontology-v2");
-        String versionSetId = "easyv-set-" + suffix;
         jdbc.update("""
                 insert into ingestion.dataset_version_sets
                   (set_id,status,captured_at,frozen_at,created_by,created_at)
@@ -256,6 +330,7 @@ class MybatisPersistenceTest {
         assertEquals(expected.scopeSnapshotRef(submission.executionId()),
                 reloaded.capabilityBinding().scopeSnapshotRef(submission.executionId()));
         assertEquals(expected.snapshot(), reloaded.capabilityBinding().snapshot());
+        assertEquals(Map.of("initialObjectSelection", selected.snapshot(), "readOnlySelection", true), reloaded.effectiveContext());
         assertEquals(versionSetId, reloaded.datasetVersionSetId());
         assertEquals(versionSetId, jdbc.queryForObject(
                 "select dataset_version_set_id from platform.jobs where id=?", String.class,
@@ -322,6 +397,7 @@ class MybatisPersistenceTest {
             assertEquals("completed", row.get("status"));
             var input = json.map(row.get("input"));
             assertEquals("q" + (i + 1), input.get("id"));
+            assertEquals(1, input.get("toolVersion"));
             assertEquals(versions, input.get("productVersions"));
             assertEquals(Map.of("all", true, "values", Map.of()), input.get("scope"));
             assertNull(input.get("from"));
@@ -367,7 +443,7 @@ class MybatisPersistenceTest {
         when(model.plan(any())).thenReturn(new PlanDecision(PlanStatus.READY, List.of(Map.of("tool", "query_objects", "input", Map.of("objectKey", ref.objectKey()))), null, List.of()),
                 new PlanDecision(PlanStatus.READY, List.of(Map.of("tool", "assess_scheme", "input", Map.of("handle", "o1"))), null, List.of()), new PlanDecision(PlanStatus.FINISHED, List.of(), null, List.of()));
         when(model.compose(any(), any())).thenReturn(new ComposedAnswer("尚未保留方案库", List.of(new Citation("q2", 0, "reason")), List.of(), List.of(), List.of()));
-        var tools = new EasyVAgentTools(objects, assessments, selection, easyvScopes, semantic, new JsonCodec());
+        var tools = new EasyVAgentTools(objects, assessments, selection, easyvScopes, semantic, new JsonCodec(), mock(SqlTemplateQueryPort.class), mock(PromptCatalog.class));
         var agent = new EasyVSemanticAgent(model, semantic, new SemanticQueryCompiler(semantic), mock(SemanticQueryPort.class), datasets, invocationEvents, selection, tools);
         var result = agent.execute(worker, new AgentTurn(ExecutionRepository.INITIAL_EXECUTION_CONTRACT, session.id(), session.questionText(), null, null, Map.of(), Map.of(), anchor), executionId,
                 new OntologyCatalog("ontology-objects", "1", List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()), setId, binding.resolvedScope(), "trace-objects", job.workerId(), ExecutionProgress.NOOP);
@@ -377,7 +453,9 @@ class MybatisPersistenceTest {
         var json = new JsonCodec();
         assertEquals("completed", children.getLast().get("status"));
         assertEquals("assess_scheme", children.getLast().get("tool_name"));
-        assertEquals(versions, json.map(children.getLast().get("input")).get("productVersions"));
+        var input = json.map(children.getLast().get("input"));
+        assertEquals(versions, input.get("productVersions"));
+        assertEquals(1, input.get("toolVersion"));
         var output = json.map(children.getLast().get("output"));
         assertEquals("SCHEME_LIBRARY_NOT_RETAINED", output.get("reason"));
         assertEquals(setId, ((Map<?, ?>) output.get("selection")).get("datasetVersionSetId"));
@@ -583,13 +661,15 @@ class MybatisPersistenceTest {
         Map<String, Object> context = Map.of("timeRange",
                 Map.of("label", "时间范围", "value", "2026年1月", "state", "confirmed"));
         Map<String, Object> referencedConclusion = Map.of("title", "上一轮结论", "summary", "收缴率下降。");
+        var originalAssets = Map.<String, Object>of("skill", Map.of("promptVersionId", "prompt:1"));
+        var newlyPublishedAssets = Map.<String, Object>of("skill", Map.of("promptVersionId", "prompt:2"));
 
         ExecutionSubmission first = executions.submitFollowUp(session, "follow-up-1", "execution-root",
                 "为什么下降", referencedConclusion, context, "same-request", "trace-follow-up",
-                propertyBinding(owner, "ontology-1"));
+                propertyBinding(owner, "ontology-1"), null, originalAssets);
         ExecutionSubmission replay = executions.submitFollowUp(session, "follow-up-1", "execution-root",
                 "为什么下降", referencedConclusion, context, "same-request", "trace-replayed",
-                propertyBinding(owner, "ontology-1"));
+                propertyBinding(owner, "ontology-1"), null, newlyPublishedAssets);
         ExecutionSubmission anotherTurn = executions.submitFollowUp(session, "follow-up-2", "execution-root",
                 "换个因素", referencedConclusion, context, "same-request", "trace-other",
                 propertyBinding(owner, "ontology-1"));
@@ -608,7 +688,9 @@ class MybatisPersistenceTest {
         assertEquals("follow-up-1", job.followUpId());
         assertEquals("execution-root", job.referencedExecutionId());
         assertEquals(referencedConclusion, job.referencedConclusion());
-        assertEquals(context, job.effectiveContext());
+        var expectedContext = new java.util.LinkedHashMap<>(context);
+        expectedContext.put("executionAssets", originalAssets);
+        assertEquals(expectedContext, job.effectiveContext());
         Instant now = Instant.now();
         Map<String, Object> plan = Map.of(
                 "_executionContract", ExecutionRepository.FOLLOW_UP_EXECUTION_CONTRACT,

@@ -3,6 +3,8 @@ package com.dip3.ontologyagent.easyv.internal.adapter.out.llm;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVAnalysisModel.PlanRequest;
 import com.dip3.ontologyagent.easyv.internal.domain.EasyVChartConfiguration;
 import com.dip3.ontologyagent.easyv.internal.domain.EasyVOntologyModel;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVToolCatalog;
+import com.dip3.ontologyagent.toolregistry.api.ToolRegistry.Access;
 import com.dip3.ontologyagent.semantic.api.ObjectQueryPort;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,10 +16,6 @@ import java.util.Set;
  * 质量追溯与块内改造等任务模式路由上下文防错规则，避免无关规则互相干扰。
  */
 final class EasyVPlannerPromptBuilder {
-
-  private static final Set<String> OBJECT_TOOL_NAMES = Set.of(
-      "query_objects", "read_object", "traverse_objects",
-      "assess_scheme", "inspect_block_improvement", "preview_block_improvement");
 
   private static final Set<String> PROTOTYPE_OBJECTS = Set.of(
       EasyVOntologyModel.PROTOTYPE.key(),
@@ -173,6 +171,12 @@ final class EasyVPlannerPromptBuilder {
         调用预算不足时明确仍需继续的事项；无证据或无需修改时如实说明，不凑问题或换成另一张屏。
       """;
 
+  private static final String MULTI_SCREEN_QUERY_RULES =
+      """
+      - knownObjects 中 selected-1、selected-2、selected-3 是用户确认的数据范围。按问题选择 tools 中的统计、专题或读取工具。
+        有适合的已审核专题工具时可直接查询；结果按大屏和区域组织，同名区域不合并。说明结果的覆盖和冻结规则范围。
+      """;
+
   private static final String METRIC_INTENT_AND_BUDGET_RULES =
       """
       - remainingCalls 是所有工具的剩余次数；用尽后应 finished，无法回答时说明不足，不能追加工具
@@ -233,7 +237,8 @@ final class EasyVPlannerPromptBuilder {
     Set<String> catalogObjects = extractCatalogObjects(request.catalog());
     String selectedObjectKey = extractSelectedObjectKey(request.selectedObject());
 
-    boolean hasObjectTools = toolNames.stream().anyMatch(OBJECT_TOOL_NAMES::contains);
+    boolean hasObjectTools = toolNames.stream().flatMap(name -> EasyVToolCatalog.REGISTRY.find(name).stream())
+        .anyMatch(tool -> tool.access() != Access.SEMANTIC);
     boolean hasAssessScheme = toolNames.contains("assess_scheme");
     boolean hasBlockImprovement = toolNames.contains("inspect_block_improvement")
         || toolNames.contains("preview_block_improvement");
@@ -289,7 +294,9 @@ final class EasyVPlannerPromptBuilder {
     if (includeBlockImprovement) prompt.append(BLOCK_IMPROVEMENT_RULES);
     prompt.append(METRIC_INTENT_AND_BUDGET_RULES);
     if (hasFollowUpQueries) prompt.append(FOLLOW_UP_RULES);
-    if (batchSelectedScreens) prompt.append(BATCH_SELECTED_SCREENS_RULES);
+    if (batchSelectedScreens) {
+      prompt.append(includeBlockImprovement ? BATCH_SELECTED_SCREENS_RULES : MULTI_SCREEN_QUERY_RULES);
+    }
     if (hasSingleSelection && !batchSelectedScreens) prompt.append(SINGLE_SELECTED_OBJECT_SCOPE_RULE);
     prompt.append(BASE_FOOTER);
     return prompt.toString();

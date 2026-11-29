@@ -67,6 +67,7 @@ type AnalysisExecutionLiveShellProps = {
     Partial<Record<Exclude<DetailDrawerType, null>, ReactNode>>
   >;
   suggestions?: string[];
+  readOnlySelection?: boolean;
 };
 
 export function AnalysisExecutionLiveShell({
@@ -87,6 +88,7 @@ export function AnalysisExecutionLiveShell({
   activeTurnKey,
   turnDrawerContents = {},
   suggestions,
+  readOnlySelection,
 }: AnalysisExecutionLiveShellProps) {
   const router = useRouter();
 
@@ -266,6 +268,7 @@ export function AnalysisExecutionLiveShell({
       ) : null}
       <AnalysisConversationShell
         sessionId={sessionId}
+        readOnlySelection={readOnlySelection}
         suggestions={suggestions}
         turnDrawerContents={mergedTurnDrawerContents}
         turns={turns}

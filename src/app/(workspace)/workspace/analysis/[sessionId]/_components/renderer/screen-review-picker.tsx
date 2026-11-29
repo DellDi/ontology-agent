@@ -11,26 +11,30 @@ import { Button } from '@/components/ui/button';
 type ReviewData = Pick<JavaObjectReadResult, 'datasetVersionSetId' | 'page' | 'objectType'>;
 type ReviewProps = { data?: ReviewData } & (
   { executionId: string; onStart: (selection: AnalysisObjectSelection, label: string, question?: string) => void; onStartCatalog?: never }
-  | { executionId?: never; onStart?: never; onStartCatalog: (selection: InitialObjectSelection, purpose: string) => Promise<void> }
+  | { executionId?: never; onStart?: never; onStartCatalog: (selection: InitialObjectSelection, purpose: string, question?: string) => Promise<void> }
 );
 
 export function ScreenReviewPicker({ executionId, data, onStart, onStartCatalog }: ReviewProps) {
   const [pending, setPending] = useState(false);
   const [selected, setSelected] = useState<{ setId: string; rows: JavaObjectReadResult['page']['rows']; type: JavaObjectReadResult['objectType'] } | null>(null);
   const [purpose, setPurpose] = useState('');
+  const [readOnly, setReadOnly] = useState(false);
+  const [question, setQuestion] = useState('');
   const [error, setError] = useState('');
   const rows = selected?.rows ?? [];
   const changed = !!selected && !!data && selected.setId !== data.datasetVersionSetId;
+  const canSubmit = !!data && rows.length > 0 && !changed && !!purpose.trim() && (!readOnly || !!question.trim()) && !pending;
 
-  return <form className="space-y-4" aria-label="一起检查大屏" onSubmit={async event => {
+  return <form className="space-y-4" aria-label={onStartCatalog ? '选择大屏分析' : '一起检查大屏'} onSubmit={async event => {
     event.preventDefault();
-    if (!data || !rows.length || changed || !purpose.trim() || pending) return;
+    if (!canSubmit) return;
     if (onStartCatalog) {
       setPending(true); setError('');
       try {
-        await onStartCatalog(initialObjectSelectionSchema.parse({ datasetVersionSetId: selected!.setId, references: rows.map(row => row.reference) }), purpose.trim());
+        await onStartCatalog(initialObjectSelectionSchema.parse({ datasetVersionSetId: selected!.setId, references: rows.map(row => row.reference) }),
+          purpose.trim(), readOnly ? question.trim() : undefined);
       } catch (error) {
-        setError(error instanceof Error ? error.message : '发起检查失败。');
+        setError(error instanceof Error ? error.message : '发起分析失败。');
       } finally { setPending(false); }
       return;
     }
@@ -54,14 +58,23 @@ export function ScreenReviewPicker({ executionId, data, onStart, onStartCatalog 
     </div>
     {rows.length ? <p className="text-xs leading-5 text-muted-foreground">已选 {rows.length} 张：{rows.map(row => objectRecordTitle(row.properties, selected!.type)).join('、')} <button className="ml-2 py-1 text-primary hover:underline" type="button" disabled={pending} onClick={() => { setSelected(null); setError(''); }}>清空选择</button></p> : null}
     {changed ? <p role="alert" className="text-sm text-destructive">数据版本已更新，请清空选择后重新选择，避免混用两批数据。</p> : null}
+    {onStartCatalog ? <fieldset className="flex flex-wrap gap-x-5 gap-y-2 text-sm" disabled={pending}>
+      <legend className="mb-2 font-medium">分析方式</legend>
+      <label className="flex items-center gap-2"><input type="radio" name="screen-analysis-mode" checked={!readOnly} onChange={() => setReadOnly(false)} />检查与改进</label>
+      <label className="flex items-center gap-2"><input type="radio" name="screen-analysis-mode" checked={readOnly} onChange={() => setReadOnly(true)} />只读分析</label>
+    </fieldset> : null}
     <label className="block space-y-2 text-sm">
       <span className="font-medium">这批大屏要用来做什么？</span>
       <textarea required disabled={pending} maxLength={180} value={purpose} onChange={event => setPurpose(event.target.value)} placeholder="例如：用于运营复盘，先看总览，再看变化和原因。请保留现有指标。" className="min-h-24 w-full rounded-md bg-muted/50 p-3 focus-visible:outline-2 focus-visible:outline-ring" />
     </label>
+    {readOnly ? <label className="block space-y-2 text-sm">
+      <span className="font-medium">想分析什么？</span>
+      <textarea required disabled={pending} maxLength={100} value={question} onChange={event => setQuestion(event.target.value)} placeholder="例如：实际用图和当前场景推荐有哪些差异？" className="min-h-20 w-full rounded-md bg-muted/50 p-3 focus-visible:outline-2 focus-visible:outline-ring" />
+    </label> : null}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     <div className="flex flex-wrap items-center gap-4">
-      <Button type="submit" disabled={!data || !rows.length || changed || !purpose.trim() || pending}>{pending ? '正在发起检查…' : '检查并准备改法'}</Button>
-      <p className="text-xs text-muted-foreground">先查看建议与预览，保存时逐项确认。</p>
+      <Button type="submit" disabled={!canSubmit}>{pending ? '正在发起…' : readOnly ? '开始分析' : '检查并准备改法'}</Button>
+      {!readOnly ? <p className="text-xs text-muted-foreground">先查看建议与预览，保存时逐项确认。</p> : null}
     </div>
   </form>;
 }

@@ -121,6 +121,13 @@ final class StaticCapabilityRegistry implements CapabilityRegistry {
   }
 
   @Override
+  public Map<String, Object> pinExecutionAssets(CapabilityBinding binding, String selectedObjectKey,
+                                                Map<String, String> productVersions, boolean readOnlySelection) {
+    return registration(binding.id()).pinExecutionAssets(selectedObjectKey, productVersions,
+        binding.ontologyVersionId(), readOnlySelection);
+  }
+
+  @Override
   public FollowUpPolicy requireFollowUpPolicy(
       CapabilityBinding binding, OntologyCatalog ontology, AuthSession principal) {
     CapabilityRegistration registration = requireRegistration(binding, ontology, principal);

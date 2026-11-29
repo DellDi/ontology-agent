@@ -104,6 +104,7 @@ export type AnalysisConversationShellProps = {
     Partial<Record<Exclude<DetailDrawerType, null>, ReactNode>>
   >;
   suggestions?: string[];
+  readOnlySelection?: boolean;
   /** 首轮尚未提交执行（java-initial autoExecute）时展示准备态 */
   preparingInitial?: boolean;
   submissionError?: {
@@ -120,6 +121,7 @@ export function AnalysisConversationShell({
   turns,
   turnDrawerContents,
   suggestions,
+  readOnlySelection = false,
   preparingInitial = false,
   submissionError,
 }: AnalysisConversationShellProps) {
@@ -150,11 +152,13 @@ export function AnalysisConversationShell({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [canvasOverride, setCanvasOverride] = useState<{ block: AnalysisRenderedBlock; selection?: AnalysisObjectSelection } | null>(() =>
-    lastTurn?.objectSelection?.reference.objectKey.startsWith('easyv-prototype-')
+    !readOnlySelection && lastTurn?.objectSelection?.reference.objectKey.startsWith('easyv-prototype-')
       ? { block: canvasForSelection(sessionId, lastTurn.objectSelection, lastTurn.objectSelectionLabel ?? '当前大屏'), selection: lastTurn.objectSelection } : null);
   const turnViews = turns.map(turn => turn.live && viewModel ? viewModel.assistantMessage : buildStaticAssistantProps(turn, sessionId));
   const screenScope = turns.findLast(turn => turn.objectSelection?.reference.objectKey === 'easyv-prototype-layout')?.objectSelection;
-  const workspace = collectVisualWorkspace(turnViews.flatMap(view => view.result?.blocks ?? []),screenScope);
+  const workspace = readOnlySelection
+    ? collectVisualWorkspace([])
+    : collectVisualWorkspace(turnViews.flatMap(view => view.result?.blocks ?? []), screenScope);
   // 不同查询（名称搜索、精确 ID）只有读回同一正式对象与版本后才合并。
   const canvasQueries = workspace.canvases.map(block => javaObjectReadRequestSchema.safeParse({
     executionId: block.source.executionId, datasetVersionSetId: block.payload.datasetVersionSetId,
@@ -219,6 +223,10 @@ export function AnalysisConversationShell({
     (question: string, selectedOverride?: AnalysisObjectSelection) => {
       const text = question.trim();
       if (!text || sendingRef.current || isSending) return;
+      if (readOnlySelection && !hasCompletedRoot && !selectedOverride) {
+        setSendError('请从大屏目录重新选择大屏并发起只读分析，以确认查询范围。');
+        return;
+      }
       sendingRef.current = true;
       setSendError(null);
       setHistoryOpen(true);
@@ -252,7 +260,7 @@ export function AnalysisConversationShell({
         }
       });
     },
-    [sessionId, router, isSending, addOptimisticQuestion, hasCompletedRoot, rootTurn, selection],
+    [sessionId, router, isSending, addOptimisticQuestion, hasCompletedRoot, rootTurn, selection, readOnlySelection],
   );
 
   const selectObject = useCallback((selection: AnalysisObjectSelection, label: string, question?: string) => {
@@ -269,6 +277,10 @@ export function AnalysisConversationShell({
     (turn: ChatTurn) => (option: string) => {
       const question = composeClarificationQuestion(turn.questionText, option);
       if (turn.kind === 'initial') {
+        if (readOnlySelection) {
+          setSendError('请从大屏目录重新选择大屏，把确认后的问题填入只读分析。');
+          return;
+        }
         // 根轮次澄清：以新会话重跑首轮（其 autoExecute 门自动启动执行）
         setSendError(null);
         void createSessionWithQuestion(question)
@@ -284,7 +296,7 @@ export function AnalysisConversationShell({
       }
       sendMessage(question);
     },
-    [router, sendMessage],
+    [router, sendMessage, readOnlySelection],
   );
 
   const submitStructuredAdjustment = useCallback(
@@ -686,7 +698,8 @@ export function AnalysisConversationShell({
           </div> : null}
           {!hasCompletedRoot && !submissionError ? (
             <p className="px-2 pb-1.5 text-xs text-muted-foreground">
-              {composerDisabled ? '正在分析，完成后可继续追问' : '首轮分析未完成，发送将以新会话重新分析'}
+              {composerDisabled ? '正在分析，完成后可继续追问'
+                : readOnlySelection ? '首轮未完成，可从大屏目录重新发起只读分析' : '首轮分析未完成，发送将以新会话重新分析'}
             </p>
           ) : null}
           <AnalysisChatComposer

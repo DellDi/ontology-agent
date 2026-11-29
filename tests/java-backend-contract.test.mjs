@@ -135,6 +135,23 @@ test('对象与评估工具轨迹支持完成态、对象轮次追问和严格�
   const view = { ...snapshot, ontologyVersionBindingSource: snapshot.ontologyVersionBinding.source };
   delete view.ownerUserId; delete view.ontologyVersionBinding; delete view.datasetVersionSetId;
   assertZod(javaExecutionSnapshotSchema, view, 'object-only snapshot view');
+  const template = structuredClone(snapshot);
+  template.planSnapshot._resolvedContext.toolCalls = [{
+    id: 'q1', tool: 'query_template', label: '实际用图与当前冻结推荐对照（按组件留存场景）',
+    input: { templateId: 'chart-recommendation-comparison' },
+    references: [{ objectKey: 'easyv-prototype-block', objectId: '7:b', productVersionId: 'blocks-v1' }],
+  }];
+  template.conclusionState.renderBlocks = [{
+    type: 'chart', title: '实际用图与当前冻结推荐对照（按组件留存场景）', role: 'primary', chartType: 'bar', unit: '个',
+    series: [{ name: '组件数', points: [{ label: '大屏 · 区域 · 首选', value: 3 }] }],
+    datasetVersionSetId: snapshot.datasetVersionSetId,
+    drilldowns: [{ id: 'q1:0:count', row: 0, column: 0, objectKey: 'easyv-prototype-block',
+      scopeDescription: '查看对应区域', filters: [{ member: 'blockKey', operator: 'EQUALS', values: ['7:b'] }] }],
+  }];
+  assertJsonSchema(ajv, 'execution-snapshot.schema.json', template, 'registered query template snapshot');
+  assertZod(javaExecutionSnapshotSchema, { ...view, planSnapshot: template.planSnapshot,
+    conclusionState: template.conclusionState }, 'registered query template snapshot view');
+
   for (const tool of ['inspect_block_improvement', 'preview_block_improvement']) {
     const proposal = structuredClone(snapshot);
     proposal.planSnapshot._resolvedContext.toolCalls[0].tool = tool;
@@ -1016,6 +1033,8 @@ test('Next auth routes are pure Java proxies and Set-Cookie passes through', asy
     'src/app/api/admin/identity/accounts/[id]/route.ts',
     'src/app/api/admin/identity/accounts/[id]/roles/route.ts',
     'src/app/api/admin/identity/accounts/[id]/bindings/route.ts',
+    'src/app/api/admin/prompts/[key]/versions/route.ts',
+    'src/app/api/admin/prompts/[key]/versions/[version]/activate/route.ts',
   ]) {
     const source = await readFile(new URL(path, root), 'utf8');
     assert.match(source, /forwardJavaBackendRequest\(request\)/, `${path} 必须是 Java 代理`);

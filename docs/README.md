@@ -22,6 +22,11 @@
 
 ## 活跃验收与设计
 
+### 架构评审
+
+- [architecture/platform-abstraction-roadmap.md](./architecture/platform-abstraction-roadmap.md)：**路线 B 平台化抽象与通用本体底座演进方案**（当前规划入口，含 B1 首题、验收标准、持续推进及后续能力进入条件）。
+- [architecture/governed-text-to-sql.md](./architecture/governed-text-to-sql.md)：受治理的 Text-to-SQL、自定义分析能力、图表和本体闭环方案与实施计划（专题设计参考，当前排期以路线 B 为准）。
+
 ### 验收与专题推进
 
 - [acceptance/b-closeout.md](./acceptance/b-closeout.md)：B 阶段（对象与智能体）工程收尾范围、本地/公司验证结果与遗留业务评审依赖。

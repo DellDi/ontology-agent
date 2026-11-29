@@ -16,6 +16,7 @@ import com.dip3.ontologyagent.semantic.api.SemanticModel;
 import com.dip3.ontologyagent.semantic.api.SemanticQueryCompiler;
 import com.dip3.ontologyagent.support.BackendException;
 import com.dip3.ontologyagent.tooling.WorkflowResult;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -95,6 +96,13 @@ public final class EasyVCapabilityRegistration implements CapabilityRegistration
   @Override
   public void validateScope(ResolvedScopeSnapshot scope, AuthSession principal) {
     scopes.validateScope(scope, principal);
+  }
+
+  @Override
+  public Map<String, Object> pinExecutionAssets(String selectedObjectKey, Map<String, String> productVersions,
+                                                String ontologyVersionId, boolean readOnlySelection) {
+    if (!readOnlySelection) return Map.of();
+    return mainAgent.pinExecutionAssets(selectedObjectKey, productVersions, ontologyVersionId);
   }
 
   @Override

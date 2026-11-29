@@ -380,7 +380,7 @@ const easyVSemanticQuerySchema = z.strictObject({
 
 const easyVToolCallSchema = z.strictObject({
   id: z.string().regex(/^q[1-8]$/),
-  tool: z.enum(['query_metrics', 'query_objects', 'read_object', 'traverse_objects', 'assess_scheme', 'inspect_block_improvement', 'preview_block_improvement']),
+  tool: z.enum(['query_metrics', 'query_template', 'query_objects', 'read_object', 'traverse_objects', 'assess_scheme', 'inspect_block_improvement', 'preview_block_improvement']),
   label: z.string().min(1), input: jsonObjectSchema,
   references: z.array(javaObjectSelectionSchema.shape.reference).max(50),
 });

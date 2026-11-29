@@ -49,20 +49,31 @@ class AnalysisServiceTest {
     private AnalysisService service;
     private CapabilityBinding binding;
 
-    @Test
-    void objectSessionSubmissionKeepsTheChosenFrozenSetInsteadOfSelectingTheLatest() {
-        var initial = new com.dip3.ontologyagent.semantic.api.InitialObjectSelection("chosen-set", List.of(
-            new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference("easyv-prototype-layout", "screen-a", "layouts-old")));
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1,false", "2,false", "1,true", "2,true"})
+    void objectSessionSubmissionKeepsChosenDataAndDelegatesAssetSelection(int screenCount, boolean readOnly) {
+        var refs = java.util.stream.IntStream.range(0, screenCount)
+            .mapToObj(index -> new com.dip3.ontologyagent.semantic.api.ObjectQueryPort.Reference(
+                "easyv-prototype-layout", "screen-" + index, "layouts-old")).toList();
+        var initial = new com.dip3.ontologyagent.semantic.api.InitialObjectSelection("chosen-set", refs);
         var context = new java.util.LinkedHashMap<>(contextWithCapability(PROPERTY_ID));
         context.put("initialObjectSelection", initial.snapshot());
+        if (readOnly) context.put(AnalysisSession.READ_ONLY_SELECTION, true);
         var selectedSession = new AnalysisSession(session.id(), session.ownerUserId(), session.scope(), "检查大屏", context,
             "pending", session.createdAt(), session.updatedAt());
         when(sessions.requireOwned(session.id(), owner)).thenReturn(selectedSession);
-        when(executions.submit(eq(selectedSession), any(), any(), eq(binding), eq("chosen-set")))
+        var frozen = new DatasetVersionSet("chosen-set", Map.of("easyv-prototype-layout", "layouts-old"),
+            Instant.EPOCH, DatasetVersionSet.Status.FROZEN, Instant.EPOCH, Instant.EPOCH, "test");
+        when(datasetVersionSets.requireFrozen(eq("chosen-set"), any())).thenReturn(frozen);
+        var assets = readOnly ? Map.<String, Object>of("skill", Map.of("promptVersionId", "guide:1")) : Map.<String, Object>of();
+        when(capabilities.pinExecutionAssets(binding, "easyv-prototype-layout", frozen.productVersionIds(), readOnly))
+            .thenReturn(assets);
+        when(executions.submit(eq(selectedSession), any(), any(), eq(binding), eq("chosen-set"), eq(assets)))
             .thenReturn(new ExecutionSubmission("execution-selected", true));
         assertEquals("execution-selected", service.submit(session.id(), owner, "chosen-key", "trace"));
         verify(datasetVersionSets).requireFrozen(eq("chosen-set"), any());
         verify(datasetVersionSets, never()).latestFrozen(any());
+        verify(capabilities).pinExecutionAssets(binding, "easyv-prototype-layout", frozen.productVersionIds(), readOnly);
     }
 
     @Test
@@ -119,7 +130,7 @@ class AnalysisServiceTest {
 
     @Test
     void redisWakeupFailureRemainsObservableWithoutDestroyingThePostgresQueue() {
-        when(executions.submit(session, "request-1", "trace-1", binding, "property-set-1"))
+        when(executions.submit(session, "request-1", "trace-1", binding, "property-set-1", Map.of()))
                 .thenReturn(new ExecutionSubmission("execution-1", true));
         org.mockito.Mockito.doThrow(new IllegalStateException("redis unavailable"))
                 .when(wakeups).publish("execution-1");
@@ -135,7 +146,7 @@ class AnalysisServiceTest {
 
     @Test
     void idempotentReplayDoesNotPublishOrMutateTheCompletedExecution() {
-        when(executions.submit(session, "request-1", "trace-2", binding, "property-set-1"))
+        when(executions.submit(session, "request-1", "trace-2", binding, "property-set-1", Map.of()))
                 .thenReturn(new ExecutionSubmission("execution-1", false));
 
         assertEquals("execution-1", service.submit("session-1", owner, "request-1", "trace-2"));
@@ -147,7 +158,7 @@ class AnalysisServiceTest {
 
     @Test
     void browserFormSubmissionUsesAStableInitialIdempotencyKey() {
-        when(executions.submit(session, "initial", "trace-3", binding, "property-set-1"))
+        when(executions.submit(session, "initial", "trace-3", binding, "property-set-1", Map.of()))
                 .thenReturn(new ExecutionSubmission("execution-1", false));
 
         assertEquals("execution-1", service.submit("session-1", owner, null, "trace-3"));
@@ -216,7 +227,7 @@ class AnalysisServiceTest {
         when(datasetVersionSets.latestFrozen(
                 com.dip3.ontologyagent.support.CapabilityTestFixtures.easyvDescriptor()
                         .requiredDataProductKeys())).thenReturn(Optional.of(versionSet));
-        when(executions.submit(easyvSession, "initial", "trace-easyv", easyvBinding, "easyv-set-1"))
+        when(executions.submit(easyvSession, "initial", "trace-easyv", easyvBinding, "easyv-set-1", Map.of()))
                 .thenReturn(new ExecutionSubmission("easyv-execution", true));
 
         assertEquals("easyv-execution", service.submit("easyv-session", easyvOwner, null, "trace-easyv"));
@@ -224,7 +235,7 @@ class AnalysisServiceTest {
         verify(capabilities, never()).selectInitial(any());
         verify(capabilities).bind(EASYV_ID, v2, easyvOwner);
         verify(executions).submit(easyvSession, "initial", "trace-easyv", easyvBinding,
-                "easyv-set-1");
+                "easyv-set-1", Map.of());
         assertEquals("ontology-v2", easyvBinding.ontologyVersionId());
 
         when(ontologies.currentPublished()).thenReturn(v3);

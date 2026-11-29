@@ -2,10 +2,14 @@ package com.dip3.ontologyagent.easyv.internal.application;
 
 import com.dip3.ontologyagent.capability.api.CapabilityExecutionContext;
 import com.dip3.ontologyagent.capability.api.ResolvedScopeSnapshot;
+import com.dip3.ontologyagent.prompt.api.PromptCatalog;
 import com.dip3.ontologyagent.semantic.api.*;
 import com.dip3.ontologyagent.easyv.internal.domain.BlockImprovement;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVToolCatalog;
 import com.dip3.ontologyagent.support.BackendException;
 import com.dip3.ontologyagent.support.JsonCodec;
+import com.dip3.ontologyagent.toolregistry.api.ToolRegistry.Access;
+import com.dip3.ontologyagent.toolregistry.api.ToolRegistry.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,11 +27,14 @@ public final class EasyVAgentTools {
   private final EasyVScopeResolver scopes;
   private final SemanticModel semantic;
   private final JsonCodec json;
+  private final EasyVTemplateTools templates;
 
   public EasyVAgentTools(EasyVObjectReadService objects, EasyVSchemeAssessmentService assessments,
-      EasyVObjectSelectionService selections, EasyVScopeResolver scopes, SemanticModel semantic, JsonCodec json) {
+      EasyVObjectSelectionService selections, EasyVScopeResolver scopes, SemanticModel semantic, JsonCodec json,
+      SqlTemplateQueryPort templateQueries, PromptCatalog prompts) {
     this.objects = objects; this.assessments = assessments; this.selections = selections;
     this.scopes = scopes; this.semantic = semantic; this.json = json;
+    this.templates = new EasyVTemplateTools(templateQueries, selections, prompts, semantic);
   }
 
   public record Prepared(String tool, Map<String, Object> input, EasyVObjectReadService.Request request,
@@ -35,6 +42,10 @@ public final class EasyVAgentTools {
   public record Output(String label, List<Map<String, Object>> rows, Set<String> products,
                        Map<String, Object> observation, Map<String, Object> audit,
                        Map<String, Object> renderBlock, List<ObjectQueryPort.Reference> references) {}
+
+  Map<String, Object> pinTemplates(String selectedObjectKey, Map<String, String> versions, String ontologyVersionId) {
+    return templates.pin(selectedObjectKey, versions, ontologyVersionId);
+  }
 
   public Run open(CapabilityExecutionContext context, ResolvedScopeSnapshot scope,
       Map<String, String> versions, ObjectQueryPort.Row selected, List<Map<String, Object>> previousCalls) {
@@ -47,17 +58,17 @@ public final class EasyVAgentTools {
   }
 
   public static List<Map<String, Object>> catalog(boolean objectTools) {
-    List<Map<String, Object>> tools = new ArrayList<>();
-    tools.add(Map.of("name", "query_metrics", "input", "{intent: 查询意图, handle?: 已知对象句柄}"));
-    if (objectTools) {
-      tools.add(Map.of("name", "query_objects", "input", "{objectKey, filters?: [{member,operator,values（TIME 须为带时区偏移的 ISO-8601 时间戳，如 2026-11-21T00:00:00+08:00）}], order?: [{member,direction}], limit?: 1..50, offset?: 0..10000}"));
-      tools.add(Map.of("name", "read_object", "input", "{handle}"));
-      tools.add(Map.of("name", "traverse_objects", "input", "{handle, relation, filters?, order?, limit?, offset?}"));
-      tools.add(Map.of("name", "assess_scheme", "input", "{handle: 区域对象句柄}"));
-      tools.add(Map.of("name", "inspect_block_improvement", "input", "{handle: 区域对象句柄} 或 {handles: 1..50 个不重复的区域句柄}；读取块目的、全部指标语义和图形，供改造诊断；单块读取另提供同数量方案"));
-      tools.add(Map.of("name", "preview_block_improvement", "input", "{handle, schemeId: inspect 返回的方案, choices:[{componentId: inspect 返回的组件, chartFamily: inspect.chartTypes 的 key（保持图形则复制组件当前 chartFamily，不能填中文显示名）, slotIndex: 该方案槽位序号, reason}], diagnosis:{themeFit,metricChartFit,composition}, limitations:[], title?: 新标题, purpose?: 新用途}; 仅改文案时省略 schemeId 并用 choices:[]，保留原图形、指标与位置；必须先 inspect；只生成尚未应用的提案。批量选屏时仅改文案必须改用 {handle,textFields:[\"title\",\"purpose\"]}，只支持已读单指标块，由系统按指标名称/含义原文生成候选与对照依据，不传自拟文案、diagnosis 或 limitations；批量图形提案不能同时改文案"));
-    }
-    return List.copyOf(tools);
+    return EasyVToolCatalog.REGISTRY.tools().stream()
+        .filter(tool -> tool.access() == Access.SEMANTIC || objectTools && tool.access() != Access.SELECTED_SCOPE)
+        .map(tool -> tool.describe(tool.input())).toList();
+  }
+
+  static Tool requireTool(String id) {
+    return EasyVToolCatalog.REGISTRY.find(id).orElseThrow(() -> invalid("未知工具 " + id));
+  }
+
+  static void validateToolInput(Tool tool, Map<String, Object> input) {
+    if (!tool.accepts(input)) throw invalid(tool.id() + " 的输入字段与工具声明不符：" + tool.input());
   }
 
   public final class Run {
@@ -65,6 +76,7 @@ public final class EasyVAgentTools {
     private final Map<String, String> versions;
     private final ObjectQueryPort.Row selected;
     private final List<ObjectQueryPort.Row> selectedObjects;
+    private final List<EasyVTemplateTools.Binding> templateBindings;
     private ResolvedScopeSnapshot scope;
     private final Map<String, ObjectQueryPort.Row> handles = new LinkedHashMap<>();
     private final Map<ObjectQueryPort.Reference, String> byReference = new LinkedHashMap<>();
@@ -79,6 +91,8 @@ public final class EasyVAgentTools {
         List<ObjectQueryPort.Row> selectedObjects, List<Map<String, Object>> previousCalls) {
       this.context = context; this.scope = scope; this.versions = Map.copyOf(versions); this.selectedObjects = List.copyOf(selectedObjects);
       this.selected = selectedObjects.size() == 1 ? selectedObjects.getFirst() : null;
+      this.templateBindings = templates.bind(this.selectedObjects, this.versions, context.ontology().versionId(),
+          context.turn().effectiveContext().get("executionAssets"));
       for (int index = 0; index < selectedObjects.size(); index++) {
         var row = selectedObjects.get(index);
         String handle = selectedObjects.size() == 1 ? "selected" : "selected-" + (index + 1);
@@ -100,7 +114,27 @@ public final class EasyVAgentTools {
       }
     }
 
+    public List<Map<String, Object>> catalog(boolean objectTools) {
+      var catalog = new ArrayList<Map<String, Object>>();
+      for (Tool tool : EasyVToolCatalog.REGISTRY.tools()) {
+        if (tool.access() == Access.SEMANTIC || objectTools && permits(tool)) {
+          if (tool.access() == Access.SELECTED_SCOPE) catalog.addAll(templates.catalog(tool, templateBindings));
+          else catalog.add(tool.describe(tool.input()));
+        }
+      }
+      return List.copyOf(catalog);
+    }
+
+    private boolean permits(Tool tool) {
+      return switch (tool.access()) {
+        case SEMANTIC, OBJECT -> true;
+        case REVIEW -> !context.turn().readOnlySelection();
+        case SELECTED_SCOPE -> !batchReview() && !templateBindings.isEmpty();
+      };
+    }
+
     public boolean batchSelected() { return selectedObjects.size() > 1; }
+    public boolean batchReview() { return batchSelected() && !context.turn().readOnlySelection(); }
     public String datasetVersionSetId() { return context.datasetVersionSetId(); }
     public String batchCoverageLabel() {
       int metrics = batchRegions().stream().mapToInt(entry -> improvementContexts.get(entry.getValue().reference()).block().metrics().size()).sum();
@@ -119,13 +153,13 @@ public final class EasyVAgentTools {
     }
 
     public void requireBatchCoverage() {
-      if (!batchSelected()) return;
+      if (!batchReview()) return;
       if (!batchRegionCoverageComplete() || batchRegions().stream().anyMatch(entry -> !improvementContexts.containsKey(entry.getValue().reference())))
         throw new BackendException("EASYV_REVIEW_INCOMPLETE", "尚未完整读取所选大屏的区域与指标依据，本次检查未完成。请缩小范围后重试。");
     }
 
     public Optional<Prepared> batchInspection() {
-      if (!batchSelected() || !batchRegionCoverageComplete()) return Optional.empty();
+      if (!batchReview() || !batchRegionCoverageComplete()) return Optional.empty();
       var pending = batchRegions().stream().filter(entry -> !improvementContexts.containsKey(entry.getValue().reference())).map(Map.Entry::getKey).toList();
       if (pending.isEmpty()) return Optional.empty();
       if (pending.size() > 50) throw new BackendException("EASYV_REVIEW_INCOMPLETE", "所选大屏超过本次可深入检查的 50 个区域，请减少大屏后重新检查。");
@@ -177,27 +211,27 @@ public final class EasyVAgentTools {
     }
 
     public Prepared prepare(String tool, Map<String, Object> input) {
+      var definition = requireTool(tool);
+      if (!permits(definition) || definition.access() == Access.SEMANTIC)
+        throw invalid("工具 " + tool + " 未对本次分析的对象范围或模式开放");
+      validateToolInput(definition, input);
+      if (definition.access() == Access.SELECTED_SCOPE) {
+        templates.require(tool, input, templateBindings);
+        return new Prepared(tool, Map.copyOf(input), null, null);
+      }
       if (tool.equals("inspect_block_improvement") && input.containsKey("handles")) {
-        if (!input.keySet().equals(Set.of("handles")) || !(input.get("handles") instanceof List<?> members)
+        if (!(input.get("handles") instanceof List<?> members)
             || members.isEmpty() || members.size() > 50 || new HashSet<>(members).size() != members.size()) throw invalid("批量检查需要 1–50 个不重复的区域句柄");
         for (var member : members) prepare(tool, Map.of("handle", text(member)));
         return new Prepared(tool, Map.copyOf(input), null, null);
       }
-      Set<String> keys = switch (tool) {
-        case "query_objects" -> Set.of("objectKey", "filters", "order", "limit", "offset");
-        case "read_object", "assess_scheme", "inspect_block_improvement" -> Set.of("handle");
-        case "preview_block_improvement" -> Set.of("handle", "schemeId", "choices", "diagnosis", "limitations", "title", "purpose", "textFields");
-        case "traverse_objects" -> Set.of("handle", "relation", "filters", "order", "limit", "offset");
-        default -> throw invalid("未知工具 " + tool);
-      };
-      if (!keys.containsAll(input.keySet())) throw invalid(tool + " 不接受字段 " + input.keySet());
       if (tool.equals("query_objects")) {
         String key = text(input.get("objectKey")); requireObject(key);
         return new Prepared(tool, Map.copyOf(input), request(key, null, null, input), null);
       }
       var row = requireHandle(input.get("handle"));
       requireObject(row.reference().objectKey());
-      if (Set.of("assess_scheme", "inspect_block_improvement", "preview_block_improvement").contains(tool)) {
+      if (definition.access() == Access.REVIEW) {
         if (!"easyv-prototype-block".equals(row.reference().objectKey())) throw invalid("评估与改造工具只能处理区域对象");
         if (tool.equals("preview_block_improvement")) {
           if (!improvementContexts.containsKey(row.reference())) throw invalid("须先 inspect_block_improvement 读取该块的真实输入");
@@ -274,6 +308,12 @@ public final class EasyVAgentTools {
     }
 
     public Output execute(String id, Prepared call) {
+      if (requireTool(call.tool()).access() == Access.SELECTED_SCOPE) {
+        var binding = templates.require(call.tool(), call.input(), templateBindings);
+        var result = templates.execute(id, binding, selectedObjects, access(), datasetVersionSetId());
+        result.references().forEach(ref -> register(new ObjectQueryPort.Row(ref, Map.of())));
+        return result;
+      }
       var scope = currentScope();
       if (call.tool().equals("inspect_block_improvement") && call.input().get("handles") instanceof List<?> members) {
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -449,10 +489,10 @@ public final class EasyVAgentTools {
     if (raw == null) return List.of(); // 已发布的历史指标计划没有工具轨迹。
     if (!(raw instanceof List<?> list) || list.isEmpty() || list.size() > EasyVSemanticAgent.MAX_TOOL_CALLS) throw traceInvalid();
     List<Map<String, Object>> out = new ArrayList<>();
-    Set<String> names = Set.of("query_metrics", "query_objects", "read_object", "traverse_objects", "assess_scheme", "inspect_block_improvement", "preview_block_improvement");
     for (int i = 0; i < list.size(); i++) {
       if (!(list.get(i) instanceof Map<?, ?> item) || !item.keySet().equals(Set.of("id", "tool", "label", "input", "references"))
-          || !("q" + (i + 1)).equals(item.get("id")) || !names.contains(item.get("tool"))
+          || !("q" + (i + 1)).equals(item.get("id"))
+          || !(item.get("tool") instanceof String tool) || EasyVToolCatalog.REGISTRY.find(tool).isEmpty()
           || !(item.get("label") instanceof String label) || label.isBlank() || !(item.get("input") instanceof Map<?, ?>)
           || !(item.get("references") instanceof List<?> refs) || refs.size() > 50) throw traceInvalid();
       for (Object rawRef : refs) {

@@ -100,6 +100,7 @@ export default async function AnalysisSessionPage({
   }
 
   if (!viewer.workspaceAccess) return null;
+  const readOnlySelection = aggregate.session.savedContext.readOnlySelection === true;
 
   const requestedFollowUp = requestedFollowUpId
     ? aggregate.followUps.find((followUp) => followUp.id === requestedFollowUpId)
@@ -223,6 +224,7 @@ export default async function AnalysisSessionPage({
           ownerUserId={viewer.userId}
           planAssumptions={planAssumptions(aggregate)}
           questionText={activeTurn?.questionText ?? aggregate.session.questionText}
+          readOnlySelection={readOnlySelection}
           resumeCursor={{
             lastSequence: aggregate.runtime.resumeAfterSequence,
             lastEventId: events.at(-1)?.id ?? null,
@@ -236,6 +238,7 @@ export default async function AnalysisSessionPage({
         <AnalysisConversationShell
           key={sessionId}
           preparingInitial={initialPending}
+          readOnlySelection={readOnlySelection}
           submissionError={executionError ? {
             message: executionError,
             code: executionErrorCode,

@@ -6,6 +6,7 @@ import com.dip3.ontologyagent.easyv.internal.application.EasyVAnalysisModel.High
 import com.dip3.ontologyagent.easyv.internal.application.EasyVSemanticAgent.ExecutedQuery;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVSemanticAgent.ExecutedTool;
 import com.dip3.ontologyagent.easyv.internal.domain.EasyVChartConfiguration;
+import com.dip3.ontologyagent.easyv.internal.domain.EasyVToolCatalog;
 import com.dip3.ontologyagent.ingestion.api.DatasetVersionSet;
 import com.dip3.ontologyagent.ontology.OntologyCatalog;
 import com.dip3.ontologyagent.semantic.api.CompiledSemanticQuery;
@@ -17,6 +18,7 @@ import com.dip3.ontologyagent.semantic.api.TimeCoverage;
 import com.dip3.ontologyagent.support.BackendException;
 import com.dip3.ontologyagent.tooling.Evidence;
 import com.dip3.ontologyagent.tooling.GroundedConclusion;
+import com.dip3.ontologyagent.toolregistry.api.ToolRegistry.Tool;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -70,7 +72,10 @@ final class EasyVEvidenceValidator {
     if (allProducts.stream().anyMatch(EasyVChartConfiguration.REFERENCES::contains)) {
       scopeRow.put("referenceDataScope", "全局参考配置（冻结采集版本），不代表历史生成时采用的规则");
     }
-    scopeRow.put("queryCount", executed.size());
+    scopeRow.put("queryCount", executed.size() + (int) objectResults.stream()
+        .map(tool -> tool.output().observation().get("tool"))
+        .filter(String.class::isInstance).map(String.class::cast)
+        .flatMap(id -> EasyVToolCatalog.REGISTRY.find(id).stream()).filter(Tool::countsAsQuery).count());
     scopeRow.put("toolCount", executed.size() + objectResults.size());
     scopeRow.put("resultRows", executed.stream().mapToInt(query -> query.result().rows().size()).sum()
         + objectResults.stream().mapToInt(tool -> tool.output().rows().size()).sum());

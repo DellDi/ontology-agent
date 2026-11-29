@@ -5,6 +5,7 @@ import com.dip3.ontologyagent.ontology.OntologyCatalog;
 import com.dip3.ontologyagent.tooling.Evidence;
 import com.dip3.ontologyagent.tooling.WorkflowResult;
 import java.util.List;
+import java.util.Map;
 
 public interface CapabilityRegistry {
   CapabilityId selectInitial(String question);
@@ -22,6 +23,9 @@ public interface CapabilityRegistry {
 
   CapabilityDescriptor require(
       CapabilityBinding binding, OntologyCatalog ontology, AuthSession principal);
+
+  Map<String, Object> pinExecutionAssets(CapabilityBinding binding, String selectedObjectKey,
+                                        Map<String, String> productVersions, boolean readOnlySelection);
 
   CapabilityResult<WorkflowResult, Evidence> execute(
       CapabilityBinding binding, CapabilityExecutionContext context);

@@ -1,5 +1,6 @@
 package com.dip3.ontologyagent.agent;
 
+import com.dip3.ontologyagent.analysis.AnalysisSession;
 import com.dip3.ontologyagent.execution.ExecutionRepository;
 import com.dip3.ontologyagent.support.BackendException;
 
@@ -33,6 +34,10 @@ public record AgentTurn(String contract, String sessionId, String questionText, 
 
     public boolean followUp() {
         return ExecutionRepository.FOLLOW_UP_EXECUTION_CONTRACT.equals(contract);
+    }
+
+    public boolean readOnlySelection() {
+        return Boolean.TRUE.equals(effectiveContext.get(AnalysisSession.READ_ONLY_SELECTION));
     }
 
     private static boolean validReferencedConclusion(Map<String, Object> value) {

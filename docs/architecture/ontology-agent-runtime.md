@@ -9,8 +9,9 @@
 > - **A 语义问数**：已完成并部署上线（归档日志 [§9](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#9-a0-验证结果2026-09-24已通过)、[§10](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#10-a-阶段实施与评测结果2026-09-29)）。
 > - **B 对象与智能体**：已完成工程收尾并发布，详见 [B 工程收尾验收](../acceptance/b-closeout.md)；「30 份样本业务评分校准」与「159 条历史可变快照输入认证 / 上游新增不可变输入留证」继续保留独立门禁。
 > - **C 动作闭环（普通原型块）**：原执行实现（含源端分支）已完成用户流程验收；2026-10-19 按“业务源项目原则上不改造”调整为本项目内数据库写回适配器（`EasyVBlockActionDatabaseAdapter`，复用 V32 动作与确认/审计链，`EASYV_ACTION_ENABLED` 默认关闭）。本地与授权测试业务源文案写回及缓存同步已验证，**公司环境写回未启用，新适配器公司发布与全流程重验尚未执行**，详见 [C 块内改造](../acceptance/easyv-block-improvement-plan.md) 与 [写回适配器](../acceptance/easyv-writeback-adapter.md)。
-> - **D 一批大屏的检查与改进**：首批推进中（2026-10-25 目标修订、2026-10-31 确认）。D1 数据健康与 D2 生成失败巡检已发布公司；目录发起检查（`/api/easyv/workspace/prototypes/review`）、整批续接、批量全部区域/指标依据读取与单指标块文案候选约束已补齐本地实现，**完整 D 业务验收未通过且尚未发布公司**，详见 [D 专项计划](../acceptance/d-operations-plan.md)。
-> - **V33–V35 近期领域扩展**：V33 核心指标区域与全量刷新（2026-10-27）已发布公司并同步本地快照（[核心指标刷新](../acceptance/easyv-core-metrics-refresh.md)）；V34 原型动态面板（2026-10-31）已完成代码与本地契约测试、未发布公司且待真源快照验收（[原型动态面板接入](../acceptance/easyv-dynamic-panels.md)）；**V35 图表配置规则与后台配置审计（2026-11-05）已发布公司 test（`easyv-dev`，版本 `chart-config-20261105-e2e15d1c92`、集合 `ingest-650b7225-0f93-4404-bbd6-3edf665dfc84`，含 13 类产品），Cube 统计与权限隔离通过；常驻发布 Worker 原只读账号尚缺四张新表 SELECT，且本地业务快照（2026-10-27）未同步**（[图表规则与后台配置审计接入](../acceptance/easyv-chart-configuration.md)）。
+> - **D 一批大屏的检查与改进**：目录选屏、检查和批次复核已发布到公司 test，隔离源走通过准备、确认和读回。完整业务验收还需在授权的 EasyV 源端完成必要改动和读回复核。见 [D 专项计划](../acceptance/d-operations-plan.md)。
+> - **V33–V36 近期扩展**：本地业务快照仍为 2026-10-27 的 V33 数据。公司 test 已迁移至 V36，使用 11 月 23 日正式采集的 13 产品冻结集。该次采集已复验正式只读账号可读 11 张源表，采集发布 Worker 保持暂停。V34 动态面板仍需专项业务验收。见 [test 发布记录](../easyv-dev-deployment.md)。
+> - **路线 B 的 B1**：首个只读用图对照专题的模板 v2 已在 easyv-dev 发布并通过两屏对账，覆盖 15 个区域、30 个组件。Prompt 在线发布与回退及 80+2 题模型门禁已通过。模板 v2 使用经业务确认的旧场景映射。见 [B1 进度](./platform-abstraction-roadmap.md#b1-实施记录)。
 > - **Property 域**：代码维持 `PROPERTY_DOMAIN_ENABLED` 开关控制，本地与 `easyv-dev` 均显式关闭（封存），恢复仍依赖真实 ERP 数据接入与 Neo4j 投影验收。
 
 ---
@@ -120,6 +121,7 @@ order[], limit  limit ≤ 5000；达到上限视为截断失败
 - 预算与上限（源码常量）：单轮最多 `MAX_TOOL_CALLS = 8` 次工具调用，其中指标查询最多 `MAX_QUERIES = 4` 次，总执行预算 `EXECUTION_TIMEOUT_MILLIS = 180_000`（180 秒），返回模型的结果证据行上限 `EVIDENCE_ROW_CAP = 50` 行。
 - 开放工具目录：
   - `query_metrics`：编译执行 `QueryIntent`（Cube 聚合与冻结版本过滤）。
+  - `query_template`：调用已审核专题 SQL，只在符合冻结数据和权限条件的选屏分析中开放。模型选择已注册的模板 ID，Java 绑定范围并保存工具、Skill、模板与 Prompt 版本。
   - `query_objects` / `read_object` / `traverse_objects`：基于服务端注册对象句柄与 `EasyVObjectReadService` 读取/穿透授权范围内的对象（如 `easyv-prototype-layout`、`easyv-prototype-block`、`easyv-prototype-component` 等；完整可读目录由 `EasyVOntologyModel.READABLE_OBJECT_KEYS` 与共享契约一致性测试守护）。
   - `assess_scheme`：调用领域函数 `SchemeAdaptation` 对授权区域进行方案库适配评估与候选比较（规则 `easyv-adaptation-v1`，状态 `heuristic_pending_real_data_calibration`）。
   - `inspect_block_improvement` / `preview_block_improvement`：读取区域/组件改造依据（单块含同数量方案，批量读取最多 50 个不重复区域句柄），生成经领域校验的未应用提案；D 阶段多屏批量检查中，仅改文案强制走 `{handle, textFields}` 原文对齐协议（仅限单指标块），不接受自拟文案或自由诊断推断。
@@ -133,8 +135,8 @@ order[], limit  limit ≤ 5000；达到上限视为截断失败
 | **A 语义问数** | 生产过程对象入本体与 Cube；`QueryIntent` 规划/纠错/澄清；移除正则与默认回退；评测集与 `easyv-dev` 验收 | **已完成并上线**（2026-09-29 验收通过，见归档 [§10](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#10-a-阶段实施与评测结果2026-09-29)） |
 | **B 对象与智能体（含 A 扩展）** | 原型/区域/组件/应用/质量节点接入；对象查询/穿透、有限多步 Agent Loop、结构画布、精确统计下钻、关联统计、时间线与自然业务解释 | **工程收尾并已发布**（见 [B 工程收尾验收](../acceptance/b-closeout.md)、[业务问题清单](../acceptance/easyv-business-questions.md)、[质量 P0 实施](../acceptance/easyv-quality-p0-implementation.md) 与归档 [§11–§14.26](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#11-原型设计分析与可复用呈现路线2026-09-29-经用户确认结构统计已发布b1-待实施)）。**独立未关闭门禁**：30 份样本业务评分校准、159 条历史可变快照输入认证 / 上游新增不可变留证 |
 | **C 动作闭环（普通原型块）** | EasyV 普通原型块主题/指标/图形契合度诊断 → 重组/文案提案 → 人工确认 → 精确写回 → 读回与源页复验 | **原执行链路验收通过；已切换为数据库写回适配器（默认关闭），公司尚未启用/发布**（见 [C 块内改造](../acceptance/easyv-block-improvement-plan.md)、[写回适配器](../acceptance/easyv-writeback-adapter.md) 及归档 [§14.28–§14.34](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#1428-c-开始实施块内诊断与具体重组提案2026-10-16本地)） |
-| **D 一批大屏的检查与改进** | 目录选屏与用途 → 完整区域/指标依据检查 → 有依据的改法 → 逐项确认应用 → 实际结果与人工基线复核 | **首批推进中（未通过完整业务验收、未发布公司）**；D1 数据健康、D2 失败巡检与 V31 每日清理已上线公司，目录检查/整批续接/批量文案约束已本地实现（见 [D 专项计划](../acceptance/d-operations-plan.md)） |
-| **V33–V35 近期领域扩展** | V33 核心指标区域与全量刷新；V34 原型动态面板（`tabV2`/`panelSwitch`）；V35 图表规则与后台配置审计 | **V33 已发布公司并同步本地**；**V34 仅本地代码与契约验证（未发布公司、待真源验收）**；**V35 已发布公司 test（2026-11-05，`chart-config-20261105-e2e15d1c92`，13 类产品），本地快照未同步且常驻采集账号缺四表 SELECT**（见 [核心指标](../acceptance/easyv-core-metrics-refresh.md)、[动态面板](../acceptance/easyv-dynamic-panels.md)、[图表规则与审计](../acceptance/easyv-chart-configuration.md)） |
+| **D 一批大屏的检查与改进** | 目录选屏与用途 → 完整区域/指标依据检查 → 有依据的改法 → 逐项确认应用 → 实际结果与人工基线复核 | **批次复核已发布公司 test**，隔离源保存和读回已演练。真实源改造与效果复核仍待验收。见 [D 专项计划](../acceptance/d-operations-plan.md) |
+| **V33–V36 近期扩展** | 核心指标区域、动态面板、图表规则与后台配置审计、Prompt 版本 | **公司 test 已迁移至 V36**，V34 动态面板专项验收仍待完成。本地快照停在 V33。B1 首个专题已用公司冻结集对账。见 [环境与数据](../environments.md)、[发布回执](../easyv-dev-deployment.md) |
 
 路线保持 **A 语义问数 → B 对象与智能体 → C 动作闭环 → D 一批大屏的检查与改进**。D 目标以 2026-10-25 修订及 2026-10-31 确认为准：复用 C 的对象准备、确认、权限、审计和完整读回，先交付一批大屏的检查与实际改进；目录、核心指标及动态面板沿已有对象契约接入，不因可读、可展示就默认可写。近期不建设独立任务调度/审批/指派平台、未校准通用总分或自动批改。
 
@@ -173,7 +175,7 @@ order[], limit  limit ≤ 5000；达到上限视为截断失败
 - [x] **V33 核心指标区域与 saas-test 全量刷新（2026-10-27）**：识别 `metric_role=core/module`、主视觉 `fillLayout` 并集叠放与小数跨度，已完成公司发布与本地快照同步（[核心指标刷新](../acceptance/easyv-core-metrics-refresh.md)）。
 - [x] **V34 原型动态面板接入（2026-10-31，仅代码与本地契约）**：完成 `render="dynamic-panel"` + `tabV2`/`panelSwitch` 解析、物化与页签画布切换；未发布公司，待新源快照真实验收（[原型动态面板接入](../acceptance/easyv-dynamic-panels.md)）。
 - [x] **V35 图表配置规则与后台配置审计（2026-11-05，公司 test 已发布）**：接入 `easyv-chart-type`、`easyv-chart-category`、`easyv-chart-priority`（面向 EasyV 账号的全局参考）与 `easyv-config-audit`（仅 `PLATFORM_ADMIN`），已完成公司 test V35 迁移、RECONCILE 采集（`ingest-650b7225-0f93-4404-bbd6-3edf665dfc84`）及服务更新（[图表规则与审计](../acceptance/easyv-chart-configuration.md)）。
-- [ ] **V35 后续运维与本地同步**：为公司源只读采集角色 `ontology_agent_ingest` 补齐四张新表的 `SELECT` 权限以恢复常驻发布 Worker 刷新；按需导出同步公司新冻结集合至本地快照。
+- [ ] **V35 后续运维与本地同步**：2026-11-23 已用正式只读角色复验 11 张表权限并完成 RECONCILE，常驻发布 Worker 保持暂停。仍待按需同步含 V35 的正式冻结集至本地。
 
 ### 6.2 遗留边界与跨领域状态
 
@@ -197,4 +199,4 @@ order[], limit  limit ≤ 5000；达到上限视为截断失败
 - **版本绑定强制性**：不能依赖调用方自觉；`cube/conf/cube.js` `queryRewrite` 对每个版本化 Cube 强制注入 `productVersionId` 过滤，上下文缺失即拒绝（映射为 `SEMANTIC_*` fail loud）。
 - **运行时健康依赖**：Cube / Cube Store 是 EasyV 指标问数的运行时强依赖，已纳入 `easyv` 健康检查组与容器 `depends_on`。
 - **模型不确定性约束**：通过 JSON Schema 结构化输出、编译器一次纠错、澄清分支、严格引文核对与评测集门禁约束输出；禁止空结果补零、模型自拟批改分数或失败回退默认查询集。
-- **写回与采集权限隔离**：C 写回适配器（`EASYV_ACTION_ENABLED`）默认关闭，使用与平台主库和只读采集隔离的独立数据源与源 Redis；V35 新增四张源表后续需补齐 `ontology_agent_ingest` 只读 `SELECT` 权限，不用高权限业务账号替代常驻采集角色。
+- **写回与采集权限隔离**：C 写回适配器（`EASYV_ACTION_ENABLED`）默认关闭，使用与平台主库和只读采集隔离的独立数据源与源 Redis。常驻采集使用正式只读角色，最近实测权限和 Worker 状态见 [发布回执](../easyv-dev-deployment.md)。

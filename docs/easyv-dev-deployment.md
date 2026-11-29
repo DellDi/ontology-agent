@@ -5,6 +5,28 @@
 一次性 `ingest` 或独立 `release-worker` 容器。Property 从平台库中的受控 `erp_staging` 物化 canonical facts，
 Cube 与 Neo4j 作为 Property 投影运行。
 
+## B1 大屏用图专题发布与对账（2026-11-29）
+
+### SQL 模板 v2 发布复验
+
+Java API 与分析 Worker 已更新至 `b1-template-v2-20261129-8d68b4798dfd`。本地 Java 全量 961 项通过后构建，服务器核对源码包和 JAR 摘要并排空分析队列后切换。Web 沿用原容器与镜像，Cube、CubeStore 和暂停的采集发布 Worker 保持原实例。当前平台库仍为 V36（checksum `847915686`），活动 Prompt 为 V1，内网登录页 HTTP 200，Java 和 Cube 健康。
+
+同冻结集重新发起两张大屏分析，模板 v2 与独立参考逐项对账一致，共 22 个分组、15 个区域、30 个组件，首选 21、次选 7、未列入当前推荐 2。区域下钻命中对应对象，混入越权大屏请求被拒绝，临时验收账号已停用。正式冻结集没有四个旧值，旧 `geographic` 命中 V35 地理分布规则由隔离 PostgreSQL 用例验证。执行 ID `e8428299-d1a4-3b33-af92-a04077ef0652`，子调用审计确认模板版本 2 和 Prompt V1。私有回执位于服务器 `/opt/ontology-agent-release-private/b1-template-v2-20261129-8d68b4798dfd/`。
+
+恢复 Web 时，Compose 依赖处理意外启动了已停用的旧迁移容器。日志确认它连接旧测试平台库，Flyway 执行 0 项迁移，并重跑了原有 `ontology_facts_reader` 只读授权。该容器已退出，部署及回退脚本已改为直接启动原 Web 容器。
+
+### 首次发布与 Prompt 演练
+
+easyv-dev 的 Web、Java API 和分析 Worker 更新到 `b1-easyv-20261129-b88687c36e8a`。发布使用已验证工作树，源码归档和 JAR 的 SHA-256 在服务器核对通过。平台库备份 76 MB，备份目录可由 `pg_restore --list` 读取。独立执行 V36 迁移后，工作台登录页返回 HTTP 200，Java、Web、Cube 健康。Cube 与 CubeStore 保持原容器，采集发布 Worker 继续暂停。
+
+专题在平台库 `ontology_agent_test` 使用专用账号 `ontology_agent_test_template_reader`。已验证该账号可读专题所需列、默认事务只读，且无后台审计读取、图表表写入和 `platform` schema 使用权限。配置和回执位于服务器 `/opt/ontology-agent-release-private/b1-easyv-20261129-b88687c36e8a/`。发布通过同一共享基础设施 Compose 文件叠加该版本的 `compose.override.yaml`。应用回退版本见私有回执 `services-before.txt`，V36 迁移只新增表和初始 Prompt。
+
+冻结集 `ingest-9cd75f5f-34b5-4072-b9fd-361819ee44bf`（13 类产品）上，用仅有来源主体 `8` 权限的临时验收账号，经工作台 BFF 发起两张大屏的只读分析，真实模型选中审核模板并完成。按同冻结集读取事实、独立分类计数，和模板审计逐项核对 **22 个分组、15 个区域、30 个组件**。首选 21、次选 7、未列入当前推荐 2。图表数据和下钻区域绑定逐条一致，另实读一条下钻验证对应区域。混入其他主体大屏时返回 `OBJECT_NOT_FOUND`。验收账号已退出并停用。对账使用现有冻结集，采集和源写回均保持关闭。
+
+执行 ID `f10ccb61-4ddb-3258-b3ee-4862e3cbcd8d`，子调用 `5a16c589-f377-47fa-9f2a-67110fa57534`，Prompt `easyv-chart-recommendation-planner:1`。正式回执为 `reconciliation.json`。本次验收覆盖两张屏的留存场景与当前冻结推荐对照。 [路线 B](./architecture/platform-abstraction-roadmap.md#7-b1-执行顺序与持续推进)
+
+同日通过工作台的管理员 API 实测 Prompt 从 v1 在线切换到 v2，再回退到 v1。切换期间没有重新部署 Java。上线后新执行 `4bdbb54e-0b3e-3f82-8836-c931d81824ff` 固定并使用 v2，回退后新执行 `3b6f4d3b-74c4-3499-9205-7b2ac006b24b` 固定并使用 v1。两次使用同一 V35 冻结集及专用只读专题。既有 v1 证据与新 v2 证据均保留原绑定，两次切换均有审计。临时管理员、分析员已退出和停用。当前活动版本为 v1，演练的 v2 留在不可变历史中。私有回执为 `/opt/ontology-agent-release-private/b1-benchmark-20261129/prompt-drill.json`。
+
 ## 当前运行：复用宿主机 PostgreSQL 和 Redis（2026-11-23）
 
 `172.16.125.3` 上的 `easyv-dev` 常驻 Web、Java、Cube、单节点 CubeStore 四个容器。Java 和 Cube 连接宿主机 `dtstack-postgres` 中的独立 `ontology_agent_test` 库，分别使用应用账号和 facts 只读账号。Java 通过项目专用 ACL 账号连接宿主机 Redis，仅使用自己的分析任务唤醒频道。工作台入口仍是 [http://172.16.125.3:3100](http://172.16.125.3:3100)。

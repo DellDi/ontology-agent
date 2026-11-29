@@ -275,6 +275,10 @@ final class EasyVComposerPromptBuilder {
     if (hasQualityOrFeedbackResults) prompt.append(QUALITY_AND_FEEDBACK_RULES);
     if (textEvidenceRequired) prompt.append(TEXT_EVIDENCE_COMPARISON_RULES);
     if (hasMetricResults) prompt.append(METRIC_RESULTS_RULES);
+    if (results.stream().anyMatch(result -> result.containsKey("interpretation"))) {
+      prompt.append("专题结果以 interpretation 定义的口径解释，并向用户说明 coverage 的实际覆盖范围。"
+          + "问题涉及该口径以外的判断时，指出仍需核对的证据。\n");
+    }
     if (!textEvidenceRequired) {
       prompt.append(ORDINARY_CITATIONS_AND_HIGHLIGHTS_RULES);
       if (hasPrototypeResults) prompt.append(ORDINARY_PROTOTYPE_QUOTE_RULE);
