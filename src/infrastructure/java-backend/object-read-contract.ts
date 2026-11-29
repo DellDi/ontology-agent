@@ -80,6 +80,7 @@ const objectReadResultSchema = z.object({
     notice: z.string().min(1),
   }).strict()).nullable().optional(),
   sourceUrl: z.url().refine((url) => /^https?:\/\//.test(url)).nullable().optional(),
+  renameAvailable: z.boolean().optional(),
   componentGeometry: z.record(z.string(), javaComponentGeometrySchema).optional(),
   componentSummary: z.object({
     total: z.number().int().min(0),

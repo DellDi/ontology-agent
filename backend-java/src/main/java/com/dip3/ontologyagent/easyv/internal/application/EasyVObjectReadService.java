@@ -44,6 +44,8 @@ public class EasyVObjectReadService {
   private final SemanticQueryCompiler compiler;
   @org.springframework.beans.factory.annotation.Value("${EASYV_WORKSPACE_URL:}")
   private String workspaceUrl = "";
+  @org.springframework.beans.factory.annotation.Value("${dip3.easyv.action.enabled:false}")
+  private boolean sourceActionsEnabled;
 
   public EasyVObjectReadService(AnalysisSessionRepository sessions, OntologyRepository ontologies, ExecutionRepository executions,
       DatasetVersionSetRegistry datasets, EasyVScopeResolver scopes, ObjectQueryPort objects,
@@ -99,13 +101,15 @@ public class EasyVObjectReadService {
                        ObjectQueryPort.Page page, Structure structure, ObjectTypeView objectType,
                        Map<String, Map<String, Object>> componentGeometry,
                        ComponentSummary componentSummary, DataContext dataContext,
-                       Map<String, PropertyPresentation> propertyPresentations, List<RelatedMetric> relatedMetrics, String sourceUrl) {
+                       Map<String, PropertyPresentation> propertyPresentations, List<RelatedMetric> relatedMetrics, String sourceUrl,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+                       boolean renameAvailable) {
     public Result(String executionId, String datasetVersionSetId, String ontologyVersionId, ObjectQueryPort.Page page,
                   Structure structure, ObjectTypeView objectType, Map<String, Map<String, Object>> componentGeometry,
                   ComponentSummary componentSummary, DataContext dataContext, Map<String, PropertyPresentation> propertyPresentations,
                   List<RelatedMetric> relatedMetrics) {
       this(executionId, datasetVersionSetId, ontologyVersionId, page, structure, objectType, componentGeometry,
-          componentSummary, dataContext, propertyPresentations, relatedMetrics, null);
+          componentSummary, dataContext, propertyPresentations, relatedMetrics, null, false);
     }
     public Result(String executionId, String datasetVersionSetId, String ontologyVersionId, ObjectQueryPort.Page page,
                   Structure structure, ObjectTypeView objectType, Map<String, Map<String, Object>> componentGeometry,
@@ -343,12 +347,16 @@ public class EasyVObjectReadService {
             page.rows().stream().map(row -> row.reference().objectId()).toList()) : Map.<String, Map<String, Object>>of();
     var summary = Boolean.TRUE.equals(request.includeComponentSummary())
         ? componentSummary(page.rows().getFirst(), access, manifest.capturedAt()) : null;
+    boolean renameAvailable = sourceActionsEnabled && request.executionId() != null && request.objectId() != null
+        && request.relation() == null && !Boolean.TRUE.equals(request.includeRelatedMetrics())
+        && EasyVOntologyModel.APPLICATION.key().equals(page.objectKey()) && page.rows().size() == 1
+        && scopes.editingUser(viewer).filter(String.valueOf(page.rows().getFirst().properties().get("userId"))::equals).isPresent();
     return new Result(request.executionId(), request.datasetVersionSetId(), ontologyVersionId, page, structure,
         describe(page.objectKey(), request.objectId() != null && request.relation() == null), geometry, summary,
         new DataContext(manifest.capturedAt(), model.require(page.objectKey()).referenceData() ? "全局参考配置（冻结采集版本）" : EasyVScopeResolver.dataScopeLabel(scope)),
         request.objectId() != null && request.relation() == null ? presentProperties(page.rows().getFirst()) : Map.of(),
         Boolean.TRUE.equals(request.includeRelatedMetrics()) ? relatedMetrics(page.rows().getFirst(), access, manifest.capturedAt()) : null,
-        request.objectId() != null && request.relation() == null ? sourceUrl(page, access) : null);
+        request.objectId() != null && request.relation() == null ? sourceUrl(page, access) : null, renameAvailable);
   }
 
   private String sourceUrl(ObjectQueryPort.Page page, SemanticQueryPort.AccessContext access) {

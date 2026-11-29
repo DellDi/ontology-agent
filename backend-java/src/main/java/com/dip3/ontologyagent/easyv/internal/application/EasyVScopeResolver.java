@@ -65,6 +65,11 @@ public final class EasyVScopeResolver {
         Map.of("userId", userId, "accessMode", ACCESS_SCOPED, "easyvUserId", easyvUserId));
   }
 
+  public java.util.Optional<String> editingUser(AuthSession viewer) {
+    return accounts.subjectValue(Long.parseLong(validUserId(viewer)), BINDING_SOURCE, BINDING_SUBJECT)
+        .filter(value -> value.matches(POSITIVE_ID));
+  }
+
   public void validateScope(ResolvedScopeSnapshot snapshot, AuthSession principal) {
     String userId = validUserId(principal);
     if (snapshot == null

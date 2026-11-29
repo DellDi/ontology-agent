@@ -7,6 +7,7 @@ import { useAnalysisWorkspace } from '../analysis-workspace-context';
 import { ComponentGlyph } from './prototype-component-preview';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { ActionConfirmation } from './action-confirmation';
 import { blockImprovementStatusLabels, blockImprovementQuery, readBlockImprovement, type BlockImprovementView } from '@/infrastructure/java-backend/block-improvement-client';
 
 
@@ -35,7 +36,6 @@ export function BlockImprovementPanel({executionId,invocationId,onOpenSidePanel,
   }
   const canPrepare=view&&['proposal','conflict','failed'].includes(view.status);
   const canConfirm=view?.status==='prepared';
-  const canCheck=view&&['unknown','context_pending','applying'].includes(view.status);
   const verified=view?.status==='verified';
   const textChange=view?.proposal.textChange;
   const title=verified?view?.preparedBlock?.businessModule:textChange?.afterTitle;
@@ -72,8 +72,9 @@ export function BlockImprovementPanel({executionId,invocationId,onOpenSidePanel,
       {view.executionAvailable&&(canPrepare||canConfirm) ? <p className="text-xs leading-5 text-muted-foreground">{canConfirm ? '预览来自 EasyV 当前原型，确认后保存。' : '准备预览会读取 EasyV 当前原型，不会直接保存。'}</p> : null}
       {view.error?<p role="alert" className="text-sm text-destructive">{view.error}</p>:null}
       {view.executionAvailable&&canPrepare?<Button disabled={busy} onClick={()=>void request(`${proposal}/prepare`,'POST')}>{busy?'正在准备…':'查看修改预览'}</Button>:null}
-      {view.executionAvailable&&canConfirm?<div className="space-y-2"><p className="text-sm">确认将上面的准备结果保存到 EasyV？</p><Button disabled={busy} onClick={()=>void request(`${base}/actions/${encodeURIComponent(view.actionId ?? '')}/confirm`,'POST')}>{busy?'正在保存…':'确认并保存到 EasyV'}</Button></div>:null}
-      {view.executionAvailable&&canCheck?<Button variant="ghost" disabled={busy} onClick={()=>void request(`${base}/actions/${encodeURIComponent(view.actionId ?? '')}/confirm`,'POST')}>{busy?'正在核查…':'核查并恢复同一方案'}</Button>:null}
+      <ActionConfirmation status={view.status} enabled={view.executionAvailable && !!view.actionId} busy={busy}
+        message="确认将上面的准备结果保存到 EasyV？" checkLabel="核查并恢复同一方案"
+        onConfirm={()=>void request(`${base}/actions/${encodeURIComponent(view.actionId ?? '')}/confirm`,'POST')} />
       {verified?<p className="text-sm text-muted-foreground">工作台画布显示最近一次采集的结构，源端修改将在下次采集后反映到工作台。</p>:null}
     </div>:null}
   </section>;

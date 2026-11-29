@@ -23,6 +23,7 @@ import { ScreenReviewPicker } from './screen-review-picker';
 import { useActiveAnalysisWorkspace } from '../analysis-workspace-context';
 import type { AnalysisObjectSelection } from '@/domain/analysis-execution/object-selection';
 import { BlockImprovementPanel } from './block-improvement-panel';
+import { ApplicationRenamePanel } from './application-rename-panel';
 import { MetricDefinition } from './metric-definition';
 import { PrototypeLayoutCanvas } from './prototype-layout-canvas';
 import { chartPlaceholder, ComponentGlyph, PrototypeComponentPreview, type MetricPreviewStyle } from './prototype-component-preview';
@@ -202,6 +203,10 @@ function ObjectDetailPanel({ context, focus, detail, onFocus, onObjectSelect, hi
     </Button> : null}
     {detail.isPending ? <Pending>正在读取对象属性…</Pending> : null}
     {detail.error ? <Notice error={detail.error} /> : null}
+    {detail.data?.renameAvailable && selected.reference.objectKey === 'easyv-ai-application'
+      ? <ApplicationRenamePanel key={`${detail.data.executionId}:${detail.data.datasetVersionSetId}:${selected.reference.objectId}`}
+        sessionId={context.sessionId} executionId={detail.data.executionId} datasetVersionSetId={detail.data.datasetVersionSetId}
+        appId={selected.reference.objectId} /> : null}
     {beforeProperties}
     {type ? propertyList(primaryProperties) : null}
     {otherProperties?.length ? <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">更多记录信息</summary>

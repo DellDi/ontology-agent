@@ -1,0 +1,48 @@
+package com.dip3.ontologyagent.easyv.internal.adapter.in;
+
+import com.dip3.ontologyagent.auth.AuthSession;
+import com.dip3.ontologyagent.auth.CookieSessionAuthenticator;
+import com.dip3.ontologyagent.config.TraceFilter;
+import com.dip3.ontologyagent.easyv.internal.application.EasyVApplicationRenameService;
+import com.dip3.ontologyagent.support.BackendException;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@ConditionalOnProperty(prefix = "dip3.easyv", name = "enabled", havingValue = "true")
+@RequestMapping("/api/analysis/sessions/{sessionId}/application-renames")
+public class EasyVApplicationRenameController {
+  private final CookieSessionAuthenticator auth;
+  private final EasyVApplicationRenameService renames;
+
+  public EasyVApplicationRenameController(CookieSessionAuthenticator auth, EasyVApplicationRenameService renames) {
+    this.auth = auth;
+    this.renames = renames;
+  }
+
+  @PostMapping(path = "/prepare", consumes = "application/json")
+  public EasyVApplicationRenameService.View prepare(@PathVariable String sessionId,
+      @RequestBody EasyVApplicationRenameService.Request body, HttpServletRequest request) {
+    return renames.prepare(sessionId, viewer(request), body);
+  }
+
+  @PostMapping("/{actionId}/confirm")
+  public EasyVApplicationRenameService.View confirm(@PathVariable String sessionId, @PathVariable String actionId,
+      HttpServletRequest request) {
+    return renames.confirm(sessionId, viewer(request), actionId);
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<Map<String, String>> invalidBody(HttpServletRequest request) {
+    return ResponseEntity.badRequest().body(Map.of("code", "ACTION_REQUEST_INVALID", "error", "改名请求的 JSON 无效。",
+        "traceId", TraceFilter.from(request)));
+  }
+
+  private AuthSession viewer(HttpServletRequest request) {
+    return auth.authenticate(request).orElseThrow(() -> new BackendException("AUTH_REQUIRED", "未登录。"));
+  }
+}

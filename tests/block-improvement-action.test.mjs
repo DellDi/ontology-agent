@@ -6,6 +6,9 @@ import { once } from 'node:events';
 import actionClient from '../src/infrastructure/java-backend/block-improvement-client.ts';
 import prepareRoute from '../src/app/api/analysis/sessions/[sessionId]/block-improvements/[executionId]/[invocationId]/prepare/route.ts';
 import confirmRoute from '../src/app/api/analysis/sessions/[sessionId]/block-improvements/actions/[actionId]/confirm/route.ts';
+import renameClient from '../src/infrastructure/java-backend/application-rename-client.ts';
+import renamePrepareRoute from '../src/app/api/analysis/sessions/[sessionId]/application-renames/prepare/route.ts';
+import renameConfirmRoute from '../src/app/api/analysis/sessions/[sessionId]/application-renames/[actionId]/confirm/route.ts';
 import streamModels from '../src/domain/analysis-execution/stream-models.ts';
 import interactionParts from '../src/application/analysis-interaction/interaction-part-schema.ts';
 const fixture=JSON.parse(await readFile(new URL('../contracts/backend/fixtures/block-improvement-action.json',import.meta.url),'utf8'));
@@ -64,4 +67,42 @@ test('块内改造 | 定位必须使用正式区域引用，缺失或非区域�
   const invalid={...fixture,selection:{...fixture.selection,reference:{...fixture.selection.reference,objectId:''}}};
   assert.equal(blockImprovementViewSchema.safeParse(invalid).success,false);
   assert.equal(blockImprovementViewSchema.safeParse({...fixture,selection:{...fixture.selection,reference:{...fixture.selection.reference,objectKey:'easyv-prototype-layout'}}}).success,false);
+});
+
+test('应用改名 | BFF 转发预览，确认只发送动作 ID，并拒绝不匹配的返回结果', async (t) => {
+  const previous = process.env.JAVA_BACKEND_URL;
+  const preview = { actionId: 'action', appId: 'app', beforeName: null, afterName: '新名称', status: 'prepared', error: null };
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    requests.push({ path: req.url, cookie: req.headers.cookie, body });
+    const status = req.url.endsWith('/confirm') ? 'verified' : 'prepared';
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ...preview, status }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const backend = `http://127.0.0.1:${server.address().port}`;
+  process.env.JAVA_BACKEND_URL = backend;
+  t.after(() => {
+    if (previous === undefined) delete process.env.JAVA_BACKEND_URL;
+    else process.env.JAVA_BACKEND_URL = previous;
+    server.close();
+  });
+  const path = '/api/analysis/sessions/session/application-renames';
+  const body = { executionId: 'exec', datasetVersionSetId: 'set', appId: 'app', name: '新名称', requestId: 'abcdefghijklmnopqrstu' };
+  const headers = { cookie: 'dip3_session=fixture', 'content-type': 'application/json' };
+  const prepared = await renamePrepareRoute.POST(new Request(`http://web.local${path}/prepare`, { method: 'POST', headers, body: JSON.stringify(body) }));
+  assert.deepEqual(await prepared.json(), preview);
+  const confirmed = await renameConfirmRoute.POST(new Request(`http://web.local${path}/action/confirm`, { method: 'POST', headers }));
+  assert.equal((await confirmed.json()).status, 'verified');
+  assert.deepEqual(requests, [
+    { path: `${path}/prepare`, cookie: headers.cookie, body: JSON.stringify(body) },
+    { path: `${path}/action/confirm`, cookie: headers.cookie, body: '' },
+  ]);
+  await assert.rejects(renameClient.requestApplicationRename(`${backend}${path}/action/confirm`,
+    { appId: 'app', name: '新名称', actionId: 'other-action' }), /不一致/);
+  assert.equal(renameClient.applicationRenameSchema.safeParse({ ...preview, status: 'unknown' }).success, true);
+  assert.equal(renameClient.applicationRenameSchema.safeParse({ ...preview, status: 'context_pending' }).success, false);
 });

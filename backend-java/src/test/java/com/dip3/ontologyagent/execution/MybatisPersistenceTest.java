@@ -10,7 +10,8 @@ import com.dip3.ontologyagent.easyv.internal.application.EasyVAnalysisModel.Comp
 import com.dip3.ontologyagent.easyv.internal.application.EasyVAnalysisModel.Citation;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVObjectSelectionService;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVAgentTools;
-import com.dip3.ontologyagent.easyv.internal.application.EasyVBlockActionStore;
+import com.dip3.ontologyagent.action.api.ActionRuntime;
+import com.dip3.ontologyagent.action.internal.application.ActionStore;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVObjectReadService;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVSchemeAssessmentService;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVScopeResolver;
@@ -146,7 +147,7 @@ class MybatisPersistenceTest {
     @Autowired ChatMemory chatMemory;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired EasyVAgentTools easyvTools;
-    @Autowired EasyVBlockActionStore blockActions;
+    @Autowired ActionStore blockActions;
     @Autowired WebApplicationContext webContext;
     @Autowired AuthSessionRepository authSessions;
     @Autowired CookieSessionAuthenticator cookieAuth;
@@ -213,12 +214,14 @@ class MybatisPersistenceTest {
         String invocation = invocations.start(session.id(), "action-execution-" + UUID.randomUUID(), userId,
                 "easyv-semantic-agent", "preview_block_improvement", "subtool", null, Map.of(), "trace-action");
         invocations.succeed(invocation, Map.of());
+        String type = "easyv-block-improvement";
+        var proposal = new ActionRuntime.Proposal(type, invocation, "preview_block_improvement");
         var start = new CountDownLatch(1);
-        java.util.concurrent.Callable<EasyVBlockActionStore.Action> prepare = () -> {
+        java.util.concurrent.Callable<ActionRuntime.Action> prepare = () -> {
             start.await();
-            return blockActions.create(session.id(), invocation, userId, Map.of("title", "首个预览"));
+            return blockActions.create(proposal, session.id(), userId, Map.of("title", "首个预览"));
         };
-        EasyVBlockActionStore.Action first;
+        ActionRuntime.Action first;
         try (var submitters = Executors.newFixedThreadPool(2)) {
             var firstPreparation = submitters.submit(prepare);
             var secondPreparation = submitters.submit(prepare);
@@ -228,21 +231,23 @@ class MybatisPersistenceTest {
         }
         assertEquals(1, jdbc.queryForObject("select count(*) from platform.easyv_block_actions where invocation_id=?",
                 Integer.class, invocation));
-        Instant firstClaim = blockActions.claim(first.id()).orElseThrow();
+        var firstClaim = blockActions.claim(first.id()).orElseThrow();
         assertTrue(blockActions.claim(first.id()).isEmpty());
-        blockActions.finish(first.id(), firstClaim, "conflict", Map.of(), "源前态已变更");
-        var retry = blockActions.create(session.id(), invocation, userId, Map.of("title", "新的实时预览"));
+        blockActions.finish(first.id(), firstClaim.at(), new ActionRuntime.Outcome("conflict", Map.of(), "源前态已变更"));
+        var retry = blockActions.create(proposal, session.id(), userId, Map.of("title", "新的实时预览"));
         assertNotEquals(first.id(), retry.id());
         assertEquals(Map.of("title", "新的实时预览"), retry.prepared());
-        assertEquals("conflict", blockActions.require(first.id(), session.id(), userId).status());
+        assertEquals("conflict", blockActions.require(type, first.id(), session.id(), userId).status());
 
-        Instant expiredClaim = blockActions.claim(retry.id()).orElseThrow();
+        var expiredClaim = blockActions.claim(retry.id()).orElseThrow();
         jdbc.update("update platform.easyv_block_actions set updated_at=now()-interval '61 seconds' where id=?", retry.id());
-        Instant currentClaim = blockActions.claim(retry.id()).orElseThrow();
-        assertEquals("BLOCK_ACTION_STATE_CONFLICT", assertThrows(BackendException.class,
-                () -> blockActions.finish(retry.id(), expiredClaim, "unknown", Map.of(), "过期确认晚到")).code());
-        blockActions.finish(retry.id(), currentClaim, "verified", Map.of("readBack", true), null);
-        assertEquals("verified", blockActions.require(retry.id(), session.id(), userId).status());
+        var currentClaim = blockActions.claim(retry.id()).orElseThrow();
+        assertFalse(expiredClaim.recovery());
+        assertTrue(currentClaim.recovery());
+        assertEquals("ACTION_STATE_CONFLICT", assertThrows(BackendException.class,
+                () -> blockActions.finish(retry.id(), expiredClaim.at(), new ActionRuntime.Outcome("unknown", Map.of(), "过期确认晚到"))).code());
+        blockActions.finish(retry.id(), currentClaim.at(), new ActionRuntime.Outcome("verified", Map.of("readBack", true), null));
+        assertEquals("verified", blockActions.require(type, retry.id(), session.id(), userId).status());
     }
 
     @Test

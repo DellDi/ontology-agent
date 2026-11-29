@@ -587,6 +587,10 @@
         }
       }
     },
+    "renameAvailable": {
+      "type": "boolean",
+      "description": "Application detail is eligible for the bound owner's rename workflow. Live source authorization is rechecked during preparation and confirmation."
+    },
     "sourceUrl": {
       "type": [
         "string",

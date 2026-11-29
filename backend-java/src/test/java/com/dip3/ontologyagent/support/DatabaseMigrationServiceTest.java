@@ -1,5 +1,8 @@
 package com.dip3.ontologyagent.support;
 
+import com.dip3.ontologyagent.action.api.ActionRuntime;
+import com.dip3.ontologyagent.action.internal.adapter.out.postgres.PostgresActionStore;
+
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -191,7 +194,7 @@ class DatabaseMigrationServiceTest {
 
         Integer applied = jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where success", Integer.class);
-        assertEquals(36, applied, "新库应执行到 V36 Prompt 版本管理");
+        assertEquals(37, applied, "新库应执行到 V37 共用动作运行时");
         assertTrue(Boolean.TRUE.equals(jdbc.queryForObject("select to_regclass('ingestion.release_tasks') is not null", Boolean.class)));
         assertEquals("jsonb", jdbc.queryForObject("""
                 select data_type from information_schema.columns
@@ -615,19 +618,21 @@ class DatabaseMigrationServiceTest {
           insert into platform.agent_invocations(id,session_id,execution_id,owner_user_id,agent_name,tool_name,kind,input,status,trace_id,started_at,created_at,updated_at)
           values ('proposal','action-session','execution','7','easyv','preview_block_improvement','subtool','{}','completed','trace',now(),now(),now())
           """);
-        var store=new com.dip3.ontologyagent.easyv.internal.adapter.out.postgres.EasyVBlockActionPostgresStore(jdbc,new JsonCodec());
+        var store=new PostgresActionStore(jdbc,new JsonCodec());
+        String type="easyv-block-improvement";
+        var proposal=new ActionRuntime.Proposal(type,"proposal","preview_block_improvement");
         var prepared=java.util.Map.<String,Object>of("source",java.util.Map.of("immutable",true));
-        var action=store.create("action-session","proposal","7",prepared);
+        var action=store.create(proposal,"action-session","7",prepared);
         var firstClaim=store.claim(action.id()).orElseThrow();
         assertTrue(store.claim(action.id()).isEmpty());
-        store.finish(action.id(),firstClaim,"unknown",java.util.Map.of(),"timeout");
+        store.finish(action.id(),firstClaim.at(),new ActionRuntime.Outcome("unknown",java.util.Map.of(),"timeout"));
         var retryClaim=store.claim(action.id()).orElseThrow();
-        store.finish(action.id(),retryClaim,"verified",java.util.Map.of("readback",true),null);
+        store.finish(action.id(),retryClaim.at(),new ActionRuntime.Outcome("verified",java.util.Map.of("readback",true),null));
         assertTrue(store.claim(action.id()).isEmpty());
         assertEquals(4,jdbc.queryForObject("select jsonb_array_length(history) from platform.easyv_block_actions where id=?",Integer.class,action.id()));
-        assertEquals(prepared,store.require(action.id(),"action-session","7").prepared());
-        assertEquals("verified",store.latest("action-session","proposal","7").orElseThrow().status());
-        org.junit.jupiter.api.Assertions.assertThrows(BackendException.class,()->store.require(action.id(),"action-session","8"));
+        assertEquals(prepared,store.require(type,action.id(),"action-session","7").prepared());
+        assertEquals("verified",store.latest(proposal,"action-session","7").orElseThrow().status());
+        org.junit.jupiter.api.Assertions.assertThrows(BackendException.class,()->store.require(type,action.id(),"action-session","8"));
     }
 
     @Test
@@ -637,7 +642,7 @@ class DatabaseMigrationServiceTest {
         assertEquals(DatabaseMigrationService.Decision.MIGRATED_INCREMENTAL, decision);
         Integer executed = jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where type = 'SQL'", Integer.class);
-        assertEquals(36, executed, "重复执行不得重跑已完成的 migration");
+        assertEquals(37, executed, "重复执行不得重跑已完成的 migration");
     }
 
     @Test
@@ -669,7 +674,7 @@ class DatabaseMigrationServiceTest {
         assertEquals(DatabaseMigrationService.Decision.INITIALIZED, decision);
         Integer applied = jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where type = 'SQL' and success", Integer.class);
-        assertEquals(36, applied, "旧库补全应记录 V1-V36（baseline 0 标记不计入）");
+        assertEquals(37, applied, "旧库补全应记录 V1-V37（baseline 0 标记不计入）");
     }
 
     @Test

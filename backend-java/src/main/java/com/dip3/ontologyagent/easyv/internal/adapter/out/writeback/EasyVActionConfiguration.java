@@ -1,6 +1,7 @@
 package com.dip3.ontologyagent.easyv.internal.adapter.out.writeback;
 
 import com.dip3.ontologyagent.config.EasyVActionProperties;
+import com.dip3.ontologyagent.easyv.internal.application.EasyVApplicationRenamePort;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVBlockActionPort;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVWritebackContractPort;
 import io.lettuce.core.RedisClient;
@@ -34,6 +35,13 @@ public class EasyVActionConfiguration {
     SharedActionConnections shared = connections.getObject();
     return new EasyVBlockActionDatabaseAdapter(
         shared.jdbc(), shared.redisCommandsProxy(), properties.schema());
+  }
+
+  @Bean
+  EasyVApplicationRenamePort easyVApplicationRenamePort(EasyVActionProperties properties,
+      ObjectProvider<SharedActionConnections> connections) {
+    var jdbc = properties.enabled() ? connections.getObject().jdbc() : null;
+    return new EasyVApplicationRenameDatabaseAdapter(jdbc, properties.schema());
   }
 
   @Bean

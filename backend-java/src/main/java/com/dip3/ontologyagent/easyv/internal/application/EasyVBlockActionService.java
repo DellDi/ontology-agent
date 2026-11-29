@@ -1,5 +1,9 @@
 package com.dip3.ontologyagent.easyv.internal.application;
 
+import com.dip3.ontologyagent.action.api.ActionRuntime;
+import com.dip3.ontologyagent.action.api.ActionRuntime.Action;
+import com.dip3.ontologyagent.action.api.ActionRuntime.Outcome;
+import com.dip3.ontologyagent.action.api.ActionRuntime.Proposal;
 import com.dip3.ontologyagent.analysis.AnalysisSessionRepository;
 import com.dip3.ontologyagent.auth.*;
 import com.dip3.ontologyagent.execution.AgentInvocationRepository;
@@ -14,31 +18,32 @@ import java.util.*;
 @Service
 @ConditionalOnProperty(prefix="dip3.easyv",name="enabled",havingValue="true")
 public class EasyVBlockActionService {
+  private static final String ACTION_TYPE = "easyv-block-improvement";
   private final AnalysisSessionRepository sessions;
   private final AgentInvocationRepository invocations;
   private final EasyVObjectReadService objects;
   private final IdentityAccountService identities;
   private final EasyVScopeResolver scopes;
-  private final EasyVBlockActionStore store;
+  private final ActionRuntime actions;
   private final EasyVBlockActionPort source;
   private final ObjectMapper json = new ObjectMapper();
   public EasyVBlockActionService(AnalysisSessionRepository sessions,AgentInvocationRepository invocations,
       EasyVObjectReadService objects,IdentityAccountService identities,EasyVScopeResolver scopes,
-      EasyVBlockActionStore store,EasyVBlockActionPort source){
+      ActionRuntime actions,EasyVBlockActionPort source){
     this.sessions=sessions;this.invocations=invocations;this.objects=objects;this.identities=identities;
-    this.scopes=scopes;this.store=store;this.source=source;
+    this.scopes=scopes;this.actions=actions;this.source=source;
   }
   public record View(String invocationId,ObjectSelection selection,boolean executionAvailable,String title,String applicationId,String applicationName,BlockImprovement.Preview proposal,Map<String,String> chartLabels,
                      String actionId,String status,Map<String,Object> preparedBlock,String error) {}
   public View get(String session,String execution,String invocation,AuthSession viewer){
     var evidence=evidence(session,execution,invocation,viewer);
     var access=authorize(session,viewer,evidence);
-    return view(access,invocation,evidence,store.latest(session,invocation,viewer.userId()).orElse(null));
+    return view(access,invocation,evidence,actions.latest(reference(invocation),session,viewer.userId()).orElse(null));
   }
   public View prepare(String session,String execution,String invocation,AuthSession viewer){
     var evidence=evidence(session,execution,invocation,viewer);
     var access=authorize(session,viewer,evidence);
-    var existing=store.latest(session,invocation,viewer.userId()).orElse(null);
+    var existing=actions.latest(reference(invocation),session,viewer.userId()).orElse(null);
     if(existing!=null && existing.reusable())
       return view(access,invocation,evidence,existing);
     var context=json.convertValue(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
@@ -58,45 +63,51 @@ public class EasyVBlockActionService {
     }).toList());
     var prepared=source.prepare(plan,access.get("userId"),access.get("spaceId"),access.get("teamId"));
     validatePrepared(prepared,plan,access);
-    var saved=store.create(session,invocation,viewer.userId(),Map.of("executionId",execution,"access",access,"source",prepared));
-    return view(access,invocation,evidence,saved);
+    try {
+      var saved=actions.prepare(reference(invocation),session,viewer.userId(),Map.of("executionId",execution,"access",access,"source",prepared));
+      return view(access,invocation,evidence,saved);
+    } catch (BackendException error) {
+      throw blockError(error);
+    }
   }
   public View confirm(String session,String actionId,AuthSession viewer){
     sessions.requireOwned(session,viewer);
-    var action=store.require(actionId,session,viewer.userId());
+    try {
+      return confirmOwned(session, actionId, viewer);
+    } catch (BackendException error) {
+      throw blockError(error);
+    }
+  }
+  private View confirmOwned(String session,String actionId,AuthSession viewer){
+    var action=actions.require(ACTION_TYPE,actionId,session,viewer.userId());
     String execution=(String)action.prepared().get("executionId");
-    var evidence=evidence(session,execution,action.invocationId(),viewer);
+    var evidence=evidence(session,execution,action.proposalKey(),viewer);
     var access=authorize(session,viewer,evidence);
     if(!json.valueToTree(access).equals(json.valueToTree(action.prepared().get("access"))))
       throw new BackendException("BLOCK_ACTION_FORBIDDEN","当前业务身份或目标范围已改变,请重新准备方案。");
-    if(action.status().equals("verified")) return view(access,action.invocationId(),evidence,action);
-    var claim=store.claim(actionId);
-    if(claim.isEmpty()) return view(access,action.invocationId(),evidence,store.require(actionId,session,viewer.userId()));
-    Map<String,Object> result;
-    String finalStatus;
-    String detail;
-    try {
-      result=source.apply(map(action.prepared().get("source")),access.get("userId"),access.get("spaceId"),access.get("teamId"));
+    var confirmed=actions.confirm(ACTION_TYPE,action,recovery->EasyVActionOutcome.evaluate(()->{
+      var expected=map(action.prepared().get("source"));
+      var result=source.apply(expected,access.get("userId"),access.get("spaceId"),access.get("teamId"));
       String status=String.valueOf(result.get("status"));
       if(!Set.of("verified","applied_context_pending").contains(status))
         throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN","EasyV 返回了无法确认的执行状态。");
-      var expected=map(action.prepared().get("source"));
       var after=map(expected.get("after"));
       if(!json.valueToTree(after.get("prototype")).equals(json.valueToTree(result.get("prototype"))))
         throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN","保存后的原型与确认结果不一致,需核查。");
-      finalStatus=status.equals("verified")?"verified":"context_pending";
-      detail=status.equals("verified")?null:"原型已保存,编辑上下文未同步;核查可恢复同一方案的上下文。";
-    }catch(BackendException error){
-      finalStatus=switch(error.code()) {
-        case "EASYV_ACTION_FORBIDDEN","EASYV_ACTION_NOT_CONFIGURED" -> "failed";
-        case "EASYV_ACTION_REJECTED" -> "conflict";
-        default -> "unknown";
-      };
-      result=Map.of();
-      detail=error.getMessage();
-    }
-    store.finish(actionId,claim.get(),finalStatus,result,detail);
-    return view(access,action.invocationId(),evidence,store.require(actionId,session,viewer.userId()));
+      return status.equals("verified") ? new Outcome("verified",result,null)
+          : new Outcome("context_pending",result,"原型已保存,编辑上下文未同步;核查可恢复同一方案的上下文。");
+    }));
+    return view(access,action.proposalKey(),evidence,confirmed);
+  }
+  private static Proposal reference(String invocation) {
+    return new Proposal(ACTION_TYPE, invocation, "preview_block_improvement");
+  }
+  private static BackendException blockError(BackendException error) {
+    return switch (error.code()) {
+      case "ACTION_NOT_FOUND", "ACTION_STATE_CONFLICT" -> new BackendException("BLOCK_" + error.code(), error.getMessage(), error);
+      case "ACTION_PROPOSAL_NOT_FOUND" -> new BackendException("BLOCK_PROPOSAL_NOT_FOUND", error.getMessage(), error);
+      default -> error;
+    };
   }
   private Map<String,Object> evidence(String session,String execution,String invocation,AuthSession viewer){
     sessions.requireOwned(session,viewer);
@@ -130,7 +141,7 @@ public class EasyVBlockActionService {
         ||!(prepared.get("block") instanceof Map<?,?>))
       throw new BackendException("EASYV_ACTION_PREPARE_INVALID","EasyV 准备结果与目标或身份不一致,未创建可确认动作。");
   }
-  private View view(Map<String,String> access,String invocation,Map<String,Object> evidence,EasyVBlockActionStore.Action action){
+  private View view(Map<String,String> access,String invocation,Map<String,Object> evidence,Action action){
     var context=json.convertValue(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
     String applicationName=access.get("applicationName");
     if(action!=null && map(action.prepared().get("source")).get("applicationName") instanceof String liveName && !liveName.isBlank()) applicationName=liveName;
