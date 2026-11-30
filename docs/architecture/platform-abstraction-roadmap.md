@@ -104,13 +104,13 @@ B1 让 Prompt 内容可以独立发布与回退。首条专题使用随代码评
 
 ### 阶段 B2：通用 Kinetic Action 运行时（Action Runtime）
 
-**目标**：把 EasyV 单点硬编码写回升级为平台级可复用的受控动作引擎，让“分析证据 → 人工确认写回源系统”成为任何新领域的标准能力。
+**目标**：用块内改造和应用改名两条实际链路验证共用的受控动作运行时，支持从业务证据与实时预览到人工确认、源端保存和读回。
 
 | 模块 | 核心设计与包落点 | 关键边界与防退化护栏 |
 |---|---|---|
-| **1. 统一 Action 声明与状态机** | 新增 `action` feature（`action.api` / `action.internal`），将 [EasyVBlockActionService.java](../../backend-java/src/main/java/com/dip3/ontologyagent/easyv/internal/application/EasyVBlockActionService.java) 与 V32 动作表抽象为通用五段式状态机：`PROPOSED → PREPARED → APPLYING → VERIFIED / CONTEXT_PENDING / CONFLICT / FAILED / UNKNOWN`。 | 强制延续 Writeback-First 铁律：写回绝不信任冻结快照前态，必须在 `prepare` 与 `confirm` 实时回查源系统并校验权限与并发版本号。 |
-| **2. 插件化执行器（ActionExecutor SPI）** | 定义 `ActionExecutor` 的 `prepare / apply / verify` 契约，按真实调用提供适配器：① `EasyVBlockDatabaseExecutor`（承接现有 `EasyVBlockActionDatabaseAdapter`，零功能回归）；② 当第二个真实动作采用 HTTP 时增加 `HttpWebhookActionExecutor`，接入前验证对方的幂等键、鉴权和状态查证能力。 | 写回凭据仅由部署环境引用（`connectionRef`），严禁明文入库或暴露给 LLM；模型永远只能产出 `PROPOSED` 提案，不可直接触发 `confirm`。 |
-| **3. 通用前端确认表单契约** | 在 `contracts/backend` 扩展通用 `ActionProposalBlock`（携带前后 Diff 视图描述、影响范围、风险提示、确认接口契约），前端提供通用 Diff 预览与二次确认组件，替代 EasyV 专属硬编码弹窗。 | 重复提交幂等保护；前态变更直接拒绝并要求重新 `prepare`，严禁静默覆盖人工编辑。 |
+| **1. 共用动作状态机** | `action` feature（`action.api` / `action.internal`）管理预览记录、确认领取、超时核查和审计。V37 复用原动作表。 | 准备与确认期间均按领域规则核验实时源与权限，确认比较预览时的前态。 |
+| **2. 领域执行适配器** | 块内改造和应用改名分别由 EasyV 适配器负责授权、源校验、保存与回读。公共执行器 SPI 等出现真实异构动作再评估。 | 凭据由部署环境提供。保存只由人工确认触发。 |
+| **3. 共用确认组件** | 工作台共用 `ActionConfirmation` 的保存与核查交互。领域面板展示各自的前后变化，接口契约记录在 OpenAPI。 | 重复确认复用动作。源前态变化后要求重新准备。 |
 
 **B2 退出门禁**：
 - EasyV 原有块内写回全部 Testcontainers 用例与真实测试源写回用例迁移至通用 `ActionRuntime` 后 100% 通过；
@@ -160,7 +160,15 @@ B1 让 Prompt 内容可以独立发布与回退。首条专题使用随代码评
 
 回退演练保持 V37 表结构，直接启动原 B1 应用包，真实登录和对象读取通过，旧动作记录及隔离源数据保持一致。此处验证的是应用包回切，未回退表结构。B2 JAR SHA-256 为 `6e422db93d6e300e5f1e6de90bcd34e84c3a8e7c6e9116746dbd51b134c02765`。本机报告与日志位于 `/tmp/ontology-b2-rollout-uenhxebw/`，临时进程、数据库与 Redis 容器已清理。
 
-公司 test 验收需要明确选定一张可改名的应用、绑定的实际所有者以及可用的专用写回连接。该连接对 `app_name` 和 `update_time` 需要列级更新权限。只读核对时，公司登录页返回 HTTP 200，现网仍运行健康的 B1 镜像，源写回关闭。V37 发布与真实应用改名验收待进行。D 的多屏业务验收继续使用独立回执。
+#### 2026-11-30 跨版本确认与评审收口
+
+在隔离环境由 B1 实际准备块内改造，核对原型、编辑快照和缓存未改动。升级 V37 后，经生产 Web 的 BFF 使用同一动作 ID 确认，拒绝其他账号确认。所有者确认后的源原型和持久编辑快照与预览一致。真实 Redis ACL 拒绝缓存删除时，动作保留 `context_pending`。恢复隔离 ACL 后继续同一动作，目标缓存键被清除，源原型和编辑快照均无重复写入，状态为 `verified`。回切 B1 应用包后仍能用原 ID 读取已核对结果。
+
+评审修正将执行回调的意外异常记录为待核查，并在同一动作保留审计状态。应用改名拒绝缺失或无效的源更新时间。核查按钮明确提示可继续保存，仅当前态仍与预览一致时续做写入。V37 加入用户提案键的局部唯一索引，原块内提案按原规则可重新准备。
+
+最终用 `aae2e62` 的 B2 安装包复跑升级、两条写回与应用回切。改名确认遇到 PostgreSQL 行锁超时后，用同一动作只保存一次。Java 967 项通过，Web 369 项通过、5 项既有可选测试跳过，生产构建与改动组件 ESLint 通过。Chromium 用生产构建和隔离接口夹具验证冻结集更新后重开面板，并按新文案恢复同一动作。B2 JAR SHA-256 为 `939ff595be79cd03f37cbaa286f21ac4c03fbb5ce2050c00a8827721d068369d`。本机回执及日志位于 `/tmp/ontology-b2-block-upgrade-os8bz130/`。
+
+公司 test 验收需要明确选定一张可改名的应用、绑定的实际所有者以及可用的专用写回连接。该连接对 `app_name` 和 `update_time` 需要列级更新权限。上次只读核对时，公司登录页返回 HTTP 200，运行健康的 B1 镜像，源写回关闭。V37 发布及两条动作在共用运行时的真实源验收待进行。D 的多屏业务验收继续使用独立回执。
 
 ---
 
