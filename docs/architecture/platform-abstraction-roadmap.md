@@ -168,6 +168,8 @@ B1 让 Prompt 内容可以独立发布与回退。首条专题使用随代码评
 
 最终用 `aae2e62` 的 B2 安装包复跑升级、两条写回与应用回切。改名确认遇到 PostgreSQL 行锁超时后，用同一动作只保存一次。Java 967 项通过，Web 369 项通过、5 项既有可选测试跳过，生产构建与改动组件 ESLint 通过。Chromium 用生产构建和隔离接口夹具验证冻结集更新后重开面板，并按新文案恢复同一动作。B2 JAR SHA-256 为 `939ff595be79cd03f37cbaa286f21ac4c03fbb5ce2050c00a8827721d068369d`。本机回执及日志位于 `/tmp/ontology-b2-block-upgrade-os8bz130/`。
 
+全新构建时，Quay 已无法按旧摘要拉取 Java 基础镜像。提交 `27a325a` 将固定摘要更新为同一 CentOS Stream 9 Minimal 的可用版本。Java 和 Web 均按公司部署架构 `linux/amd64` 构建，镜像内 JAR 与前述已测 JAR 的 SHA-256 一致。用这两份镜像在隔离网络复跑 V36→V37、两条动作与 B1 应用回切，全部通过。另通过认证用例 3 项、TypeScript 和两套 Compose 配置校验。全量 ESLint 为 0 错误、9 项既有警告。镜像标签均为 `b2-verify-27a325a`，本机容器演练报告在 `/tmp/ontology-b2-oci-rehearsal-vvsjdw4c/`。
+
 公司 test 验收需要明确选定一张可改名的应用、绑定的实际所有者以及可用的专用写回连接。该连接对 `app_name` 和 `update_time` 需要列级更新权限。上次只读核对时，公司登录页返回 HTTP 200，运行健康的 B1 镜像，源写回关闭。V37 发布及两条动作在共用运行时的真实源验收待进行。D 的多屏业务验收继续使用独立回执。
 
 ---
