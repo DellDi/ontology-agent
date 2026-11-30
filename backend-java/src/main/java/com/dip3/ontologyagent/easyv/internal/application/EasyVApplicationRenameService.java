@@ -11,7 +11,6 @@ import com.dip3.ontologyagent.easyv.internal.domain.EasyVOntologyModel;
 import com.dip3.ontologyagent.support.BackendException;
 import com.dip3.ontologyagent.support.JsonCodec;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +27,6 @@ public class EasyVApplicationRenameService {
   private final ActionRuntime actions;
   private final EasyVApplicationRenamePort source;
   private final JsonCodec json;
-  private final ObjectMapper mapper = new ObjectMapper();
 
   public EasyVApplicationRenameService(AnalysisSessionRepository sessions, EasyVObjectReadService objects,
       EasyVScopeResolver scopes, ActionRuntime actions,
@@ -131,7 +129,7 @@ public class EasyVApplicationRenameService {
   }
 
   private Prepared payload(Action action) {
-    return mapper.convertValue(action.prepared(), Prepared.class);
+    return json.convert(action.prepared(), Prepared.class);
   }
 
   private static View view(Action action, Prepared prepared) {

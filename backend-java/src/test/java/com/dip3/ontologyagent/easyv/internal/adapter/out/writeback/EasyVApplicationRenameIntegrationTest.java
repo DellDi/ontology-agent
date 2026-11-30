@@ -39,6 +39,7 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -80,7 +81,7 @@ class EasyVApplicationRenameIntegrationTest {
     jdbc.execute("create schema easyv_saas");
     jdbc.execute("""
         create table easyv_saas.ai_screen_app (
-          app_id varchar(128) primary key, app_name varchar(255), update_time timestamp not null,
+          app_id varchar(128) primary key, app_name varchar(255), update_time timestamp,
           user_id bigint not null, space_id bigint not null, team_id bigint not null, scope_type varchar(16) not null,
           is_delete varchar(2), generation_task_id varchar(128), app_layout jsonb
         )
@@ -115,7 +116,7 @@ class EasyVApplicationRenameIntegrationTest {
     var realSource = spy(source);
     doAnswer(call -> {
       call.callRealMethod();
-      throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN", "连接在提交后断开。");
+      throw new IllegalStateException("隔离测试模拟提交后的意外异常");
     }).when(realSource).apply(any(), any(), eq(false));
     var viewer = new AuthSession("cookie", "7", "所有者", new AccessScope("org", List.of(), List.of(), List.of("EASYV_ANALYST")), Instant.MAX);
     var auth = mock(CookieSessionAuthenticator.class);
@@ -168,6 +169,11 @@ class EasyVApplicationRenameIntegrationTest {
         .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("prepared"))
         .andExpect(jsonPath("$.beforeName").value("旧应用名")).andReturn();
     String id = (String) JSON.map(prepared.getResponse().getContentAsString()).get("actionId");
+    assertThrows(DuplicateKeyException.class, () -> jdbc.update("""
+        insert into platform.easyv_block_actions(id, session_id, action_type, proposal_key, owner_user_id, status, prepared)
+        select 'duplicate-request', session_id, action_type, proposal_key, owner_user_id, status, prepared
+        from platform.easyv_block_actions where id=?
+        """, id));
     assertEquals("旧应用名", live(app).get("app_name"));
     mvc.perform(post(base + "prepare").contentType("application/json").content(request))
         .andExpect(status().isOk()).andExpect(jsonPath("$.actionId").value(id));
@@ -177,7 +183,9 @@ class EasyVApplicationRenameIntegrationTest {
     mvc.perform(post(base + id + "/confirm")).andExpect(status().isForbidden());
     mvc.perform(latest).andExpect(status().isForbidden());
     when(scopes.editingUser(viewer)).thenReturn(Optional.of("3"));
-    mvc.perform(post(base + id + "/confirm")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("unknown"));
+    mvc.perform(post(base + id + "/confirm")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("unknown"))
+        .andExpect(jsonPath("$.error").value("动作结果待核查，请核查同一次确认。"));
+    assertEquals("unknown", jdbc.queryForObject("select history->-1->>'status' from platform.easyv_block_actions where id=?", String.class, id));
     var committed = live(app);
     assertEquals("新应用名", committed.get("app_name"));
     assertEquals("preserve-task", committed.get("generation_task_id"));
@@ -196,6 +204,20 @@ class EasyVApplicationRenameIntegrationTest {
     verify(objectRows, atLeast(3)).require(eq("easyv-ai-application"), eq(app),
         argThat(access -> "apps-c".equals(access.productVersions().get("easyv-ai-application"))));
     verify(realSource, times(2)).apply(any(), any(), anyBoolean());
+  }
+
+  @Test void invalidSourceVersionsFailWithoutPreparingOrChangingTheSource() {
+    String app = "missing-update-time";
+    application(app);
+    var target = new Target(app, "3", "37", "4");
+    var valid = source.prepare(target, "预览名称");
+    var invalid = new EasyVApplicationRenamePort.Preview(valid.beforeName(), valid.afterName(), "not-a-timestamp");
+    assertEquals("EASYV_ACTION_REJECTED", assertThrows(BackendException.class, () -> source.apply(target, invalid, false)).code());
+    jdbc.update("update easyv_saas.ai_screen_app set update_time=null where app_id=?", app);
+    var before = live(app);
+    assertEquals("EASYV_ACTION_PREPARE_UNAVAILABLE", assertThrows(BackendException.class, () -> source.prepare(target, "预览名称")).code());
+    assertEquals("EASYV_ACTION_REJECTED", assertThrows(BackendException.class, () -> source.apply(target, valid, false)).code());
+    assertEquals(before, live(app));
   }
 
   @Test void renameRejectsStaleVersionsAndChangedOwnershipEvenWhenTheNameMatches() {

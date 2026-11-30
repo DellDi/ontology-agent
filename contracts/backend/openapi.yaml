@@ -497,8 +497,8 @@ paths:
         '422': { $ref: '#/components/responses/Error' }
   /api/analysis/sessions/{sessionId}/application-renames/{actionId}/confirm:
     post:
-      summary: Confirm or check a prepared application rename
-      description: Accepts the action ID only. The server rechecks identity and target using current published facts under the saved execution scope. The source comparison uses the precondition captured at preparation. On outcome recovery it checks the intended name before attempting another update.
+      summary: Confirm or recover a prepared application rename
+      description: Accepts the action ID only. The server rechecks identity and target using current published facts under the saved execution scope. On recovery it verifies an already visible target name without another write. If the intended name has yet to be saved, it continues the same confirmation only when the source still matches the precondition captured at preparation.
       security: [{ cookieAuth: [] }]
       parameters:
         - { name: sessionId, in: path, required: true, schema: { type: string, minLength: 1 } }

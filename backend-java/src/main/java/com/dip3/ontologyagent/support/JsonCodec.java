@@ -18,6 +18,14 @@ public final class JsonCodec {
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules()
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
+    public <T> T convert(Object value, Class<T> type) {
+        return mapper.convertValue(value, type);
+    }
+
+    public boolean sameJson(Object left, Object right) {
+        return mapper.valueToTree(left).equals(mapper.valueToTree(right));
+    }
+
     public String write(Object value) {
         try {
             return mapper.writeValueAsString(value);

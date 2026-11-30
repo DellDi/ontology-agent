@@ -10,7 +10,7 @@ import com.dip3.ontologyagent.execution.AgentInvocationRepository;
 import com.dip3.ontologyagent.easyv.internal.domain.BlockImprovement;
 import com.dip3.ontologyagent.semantic.api.*;
 import com.dip3.ontologyagent.support.BackendException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.dip3.ontologyagent.support.JsonCodec;
 import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.util.*;
@@ -26,12 +26,12 @@ public class EasyVBlockActionService {
   private final EasyVScopeResolver scopes;
   private final ActionRuntime actions;
   private final EasyVBlockActionPort source;
-  private final ObjectMapper json = new ObjectMapper();
+  private final JsonCodec json;
   public EasyVBlockActionService(AnalysisSessionRepository sessions,AgentInvocationRepository invocations,
       EasyVObjectReadService objects,IdentityAccountService identities,EasyVScopeResolver scopes,
-      ActionRuntime actions,EasyVBlockActionPort source){
+      ActionRuntime actions,EasyVBlockActionPort source,JsonCodec json){
     this.sessions=sessions;this.invocations=invocations;this.objects=objects;this.identities=identities;
-    this.scopes=scopes;this.actions=actions;this.source=source;
+    this.scopes=scopes;this.actions=actions;this.source=source;this.json=json;
   }
   public record View(String invocationId,ObjectSelection selection,boolean executionAvailable,String title,String applicationId,String applicationName,BlockImprovement.Preview proposal,Map<String,String> chartLabels,
                      String actionId,String status,Map<String,Object> preparedBlock,String error) {}
@@ -46,8 +46,8 @@ public class EasyVBlockActionService {
     var existing=actions.latest(reference(invocation),session,viewer.userId()).orElse(null);
     if(existing!=null && existing.reusable())
       return view(access,invocation,evidence,existing);
-    var context=json.convertValue(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
-    var proposal=json.convertValue(evidence.get("proposal"),BlockImprovement.Proposal.class);
+    var context=json.convert(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
+    var proposal=json.convert(evidence.get("proposal"),BlockImprovement.Proposal.class);
     BlockImprovement.preview(context.block(),proposal,context.chartTypes().keySet());
     var plan=new LinkedHashMap<String,Object>();
     plan.put("appId",access.get("appId"));plan.put("blockId",access.get("blockId"));
@@ -83,7 +83,7 @@ public class EasyVBlockActionService {
     String execution=(String)action.prepared().get("executionId");
     var evidence=evidence(session,execution,action.proposalKey(),viewer);
     var access=authorize(session,viewer,evidence);
-    if(!json.valueToTree(access).equals(json.valueToTree(action.prepared().get("access"))))
+    if(!json.sameJson(access,action.prepared().get("access")))
       throw new BackendException("BLOCK_ACTION_FORBIDDEN","当前业务身份或目标范围已改变,请重新准备方案。");
     var confirmed=actions.confirm(ACTION_TYPE,action,recovery->EasyVActionOutcome.evaluate(()->{
       var expected=map(action.prepared().get("source"));
@@ -92,7 +92,7 @@ public class EasyVBlockActionService {
       if(!Set.of("verified","applied_context_pending").contains(status))
         throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN","EasyV 返回了无法确认的执行状态。");
       var after=map(expected.get("after"));
-      if(!json.valueToTree(after.get("prototype")).equals(json.valueToTree(result.get("prototype"))))
+      if(!json.sameJson(after.get("prototype"),result.get("prototype")))
         throw new BackendException("EASYV_ACTION_RESULT_UNKNOWN","保存后的原型与确认结果不一致,需核查。");
       return status.equals("verified") ? new Outcome("verified",result,null)
           : new Outcome("context_pending",result,"原型已保存,编辑上下文未同步;核查可恢复同一方案的上下文。");
@@ -116,7 +116,7 @@ public class EasyVBlockActionService {
   }
   private Map<String,String> authorize(String session,AuthSession viewer,Map<String,Object> evidence){
     viewer=scopes.executionPrincipal(viewer);
-    var context=json.convertValue(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
+    var context=json.convert(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
     var selection=context.selection();
     var request=new EasyVObjectReadService.Request(selection.executionId(),selection.datasetVersionSetId(),
       selection.reference().objectKey(),selection.reference().objectId(),null,List.of(),List.of(),1,0);
@@ -133,7 +133,7 @@ public class EasyVBlockActionService {
       "appId",required(block,"appId"),"blockId",required(block,"blockId"),"applicationName",block.get("pageTitle") instanceof String name && !name.isBlank()?name:"源记录未保留大屏名称");
   }
   private void validatePrepared(Map<String,Object> prepared,Map<String,Object> plan,Map<String,String> access){
-    if(!json.valueToTree(plan).equals(json.valueToTree(prepared.get("plan")))
+    if(!json.sameJson(plan,prepared.get("plan"))
         ||!access.get("userId").equals(String.valueOf(prepared.get("actorUserId")))
         ||!access.get("spaceId").equals(String.valueOf(prepared.get("spaceId")))
         ||!access.get("teamId").equals(String.valueOf(prepared.get("teamId")))
@@ -142,11 +142,11 @@ public class EasyVBlockActionService {
       throw new BackendException("EASYV_ACTION_PREPARE_INVALID","EasyV 准备结果与目标或身份不一致,未创建可确认动作。");
   }
   private View view(Map<String,String> access,String invocation,Map<String,Object> evidence,Action action){
-    var context=json.convertValue(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
+    var context=json.convert(evidence.get("input"),EasyVSchemeAssessmentService.ImprovementContext.class);
     String applicationName=access.get("applicationName");
     if(action!=null && map(action.prepared().get("source")).get("applicationName") instanceof String liveName && !liveName.isBlank()) applicationName=liveName;
     return new View(invocation,context.selection(),source.isConfigured(),context.block().title(),access.get("appId"),applicationName,
-      json.convertValue(evidence.get("preview"),BlockImprovement.Preview.class),context.chartTypes(),
+      json.convert(evidence.get("preview"),BlockImprovement.Preview.class),context.chartTypes(),
       action==null?null:action.id(),action==null?"proposal":action.status(),action==null?null:map(map(action.prepared().get("source")).get("block")),action==null?null:action.error());
   }
   @SuppressWarnings("unchecked") private static Map<String,Object> map(Object value){return (Map<String,Object>)value;}

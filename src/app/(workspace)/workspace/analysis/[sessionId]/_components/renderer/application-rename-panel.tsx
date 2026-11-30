@@ -98,7 +98,7 @@ export function ApplicationRenamePanel({ sessionId, executionId, datasetVersionS
           <dt className="text-muted-foreground">新名称</dt><dd className="break-words">{view.afterName}</dd>
         </dl>
         <ActionConfirmation status={confirmInterrupted ? 'unknown' : view.status} enabled busy={busy}
-          message="确认保存应用名称？大屏页面标题、内容和布局保持原样。" checkLabel="核查同一次改名"
+          message="确认保存应用名称？大屏页面标题、内容和布局保持原样。" checkLabel="核查并继续保存"
           onConfirm={() => void confirm()} />
         {view.status === 'verified' ? <p role="status" className="text-sm font-medium">应用名称已保存并核对</p> : null}
         {view.status === 'conflict' || view.status === 'failed' || view.status === 'verified' || (view.status === 'prepared' && !confirmInterrupted)

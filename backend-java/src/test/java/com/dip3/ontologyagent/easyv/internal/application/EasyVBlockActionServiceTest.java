@@ -28,7 +28,7 @@ class EasyVBlockActionServiceTest {
   final EasyVBlockActionPort source=mock(EasyVBlockActionPort.class);
   final Instant claimedAt=Instant.parse("2026-11-29T00:00:00Z");
   final ObjectMapper json=new ObjectMapper();
-  final EasyVBlockActionService service=new EasyVBlockActionService(sessions,invocations,objects,identities,scopes,new ActionRuntimeService(store),source);
+  final EasyVBlockActionService service=new EasyVBlockActionService(sessions,invocations,objects,identities,scopes,new ActionRuntimeService(store),source,new JsonCodec());
   final AuthSession viewer=new AuthSession("cookie","7","用户",new AccessScope("org",List.of(),List.of(),List.of("EASYV_ANALYST")),Instant.MAX);
   final ObjectSelection selection=new ObjectSelection("execution","set",new ObjectQueryPort.Reference("easyv-prototype-block","app:b","blocks"));
   final Map<String,String> access=Map.of("userId","3","spaceId","37","teamId","4","appId","app","blockId","b","applicationName","源记录未保留大屏名称");

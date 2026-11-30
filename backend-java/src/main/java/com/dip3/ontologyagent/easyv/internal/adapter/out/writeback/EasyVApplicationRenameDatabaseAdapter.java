@@ -3,6 +3,7 @@ package com.dip3.ontologyagent.easyv.internal.adapter.out.writeback;
 import com.dip3.ontologyagent.easyv.internal.application.EasyVApplicationRenamePort;
 import com.dip3.ontologyagent.support.BackendException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,9 @@ final class EasyVApplicationRenameDatabaseAdapter implements EasyVApplicationRen
     requireConfigured();
     try {
       var live = read(target, false);
+      if (live.version() == null) {
+        throw new BackendException("EASYV_ACTION_PREPARE_UNAVAILABLE", "源应用缺少更新时间，无法准备改名。");
+      }
       if (!Boolean.TRUE.equals(jdbc.queryForObject("""
           select has_column_privilege(?, 'app_name', 'UPDATE') and has_column_privilege(?, 'update_time', 'UPDATE')
           """, Boolean.class, apps, apps))) {
@@ -46,14 +50,16 @@ final class EasyVApplicationRenameDatabaseAdapter implements EasyVApplicationRen
   @Override
   public String apply(Target target, Preview preview, boolean recovery) {
     requireConfigured();
+    LocalDateTime expectedVersion = expectedVersion(preview.sourceVersion());
     try {
       return transaction.execute(status -> {
         jdbc.execute("SET LOCAL lock_timeout='3s'");
         jdbc.execute("SET LOCAL statement_timeout='15s'");
         var live = read(target, true);
+        if (live.version() == null) throw conflict();
         // On recovery, an already visible target name needs no additional write.
         if (recovery && preview.afterName().equals(live.name())) return live.name();
-        if (!Objects.equals(live.name(), preview.beforeName()) || !live.version().equals(LocalDateTime.parse(preview.sourceVersion()))) {
+        if (!Objects.equals(live.name(), preview.beforeName()) || !expectedVersion.equals(live.version())) {
           throw conflict();
         }
         int changed = jdbc.update("UPDATE " + apps + " " + """
@@ -88,6 +94,17 @@ final class EasyVApplicationRenameDatabaseAdapter implements EasyVApplicationRen
 
   private void requireConfigured() {
     if (jdbc == null) throw new BackendException("EASYV_ACTION_NOT_CONFIGURED", "尚未配置业务源写回连接。");
+  }
+
+  private static LocalDateTime expectedVersion(String value) {
+    if (value != null) {
+      try {
+        return LocalDateTime.parse(value);
+      } catch (DateTimeParseException error) {
+        throw new BackendException("EASYV_ACTION_REJECTED", "改名预览的源更新时间无效，请重新准备。", error);
+      }
+    }
+    throw new BackendException("EASYV_ACTION_REJECTED", "改名预览缺少源更新时间，请重新准备。");
   }
 
   private static BackendException conflict() {

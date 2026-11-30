@@ -13,3 +13,7 @@ BEGIN
             ADD CONSTRAINT action_has_one_proposal_key CHECK (num_nonnulls(invocation_id, proposal_key) = 1);
     END IF;
 END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS easyv_actions_user_proposal_uidx
+    ON platform.easyv_block_actions (session_id, action_type, proposal_key)
+    WHERE proposal_key IS NOT NULL;
