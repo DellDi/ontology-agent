@@ -1,6 +1,6 @@
 # 路线 B2：共享 Action 运行时与应用改名实施与演练回执
 
-> 日期：2026-11-30 · 状态：**本地工程、评审收口、跨版本确认与 `linux/amd64` 容器镜像全链路演练通过（Java 967 / Web 369）；公司 `easyv-dev` V37 发布与双动作真实源验收待执行**。
+> 日期：2026-11-30 · 状态：**公司 `easyv-dev` V37 已发布，共用运行时的两条动作均通过真实源验收。常驻源写回保持关闭。**
 > - 归属架构总纲：[路线 B：平台化抽象与通用本体底座演进方案](../architecture/platform-abstraction-roadmap.md)
 > - 当前收口与下一步实施计划：[路线 B 落地实施计划（2026-11-30）](../plans/route-b-execution-plan-2026-11-30.md)
 > - 既有 C 阶段动作基线：[C 块内改造计划](../plans/c-block-improvement-plan-2026-10-19.md) · [C 写回适配器验收](./c-writeback-adapter-2026-10-19.md)
@@ -64,6 +64,11 @@
   - 用 `aae2e62` 的 B2 安装包复跑升级、两条写回与应用回切；改名确认遇到 PostgreSQL 行锁超时后用同一动作只保存一次。Java **967 项**通过，Web **369 项**通过、5 项既有可选测试跳过，生产构建与 ESLint（0 错误、9 项既有警告）通过；Chromium 用生产构建验证冻结集更新后重开面板并按新文案恢复同一动作。B2 JAR SHA-256 为 `939ff595be79cd03f37cbaa286f21ac4c03fbb5ce2050c00a8827721d068369d`。
   - 提交 `27a325a` 刷新 CentOS Stream 9 Minimal 可用基础镜像摘要，按公司部署架构 `linux/amd64` 构建 Java/Web 镜像（标签 `b2-verify-27a325a`），在隔离网络复跑 V36 → V37、两条动作与 B1 应用回切全部通过，另通过认证用例 3 项、TypeScript 和两套 Compose 配置校验。
 
-### 遗留待验收事项（公司 `easyv-dev` 真实源闭环）
+## 7. 公司 `easyv-dev` 发布与真实源验收（2026-11-30）
 
-公司 test 验收需要明确选定一张可改名的应用、绑定的实际所有者以及可用的专用写回连接（对 `ai_screen_app.app_name` 和 `update_time` 具备列级更新权限）。上次只读核对时，公司登录页返回 HTTP 200，运行健康的 B1 镜像，源写回关闭。V37 发布及两条动作在共用运行时的真实源验收待进行；D 的多屏业务验收继续使用独立回执。
+- **发布**。公司平台库 V36 全量备份约 76 MiB，`pg_restore --list` 可读。独立执行 V37 后，原有块内动作 `9069ac80-0074-480b-a747-72f3a2733610` 及历史摘要保持，活动 Prompt 仍为 V1。Java/Web 使用 `b2-verify-27a325a`，配置版本为 `5d0e76e`。Java 健康检查 UP，Web 登录页返回 200，匿名会话请求返回 401。详见 [公司发布回执](../easyv-dev-deployment.md#b2-共用动作运行时发布2026-11-30)。
+- **应用改名**。选择所有者为 EasyV 用户 3、尚无生成任务和原型的「未命名AI应用」草稿。正常工作台分析与临时回环 Web BFF 贯通同一环境的会话与执行。准备和越权确认均未写源。PostgreSQL 行锁超时后，`d077da7b-1ab8-46d7-b938-e5cb100dcd1e` 进入 `unknown`，解锁后用同一 ID 恢复至 `verified`，重复确认的源记录和更新时间均一致。过期预览动作进入 `conflict`。随后经正常动作 `93892760-5d0b-4de5-8334-936c4de7e5c1` 恢复原名。源表仅 `app_name`、`update_time` 参与更新，最终除更新时间外整行与原值一致。
+- **块内改造**。在「银行财务经营驾驶舱」中，「地市经营分布」实际只含「地市资产规模」指标。真实模型生成仅改文案的提案，动作 `7becf391-d122-45ab-af0e-f31c02ed6f07` 将该区改为「地市资产规模分布」，用途为「展示浙江省各地市银行资产规模的空间分布，用于识别区域差异。」源原型完整读回等于预览，持久编辑快照的变化仅涉及该区域文案。指标、图形、排列和其他区域均保持。源 Redis 删除目标缓存的调用成功，本次确认前后该键均不存在。越权拒绝，重复确认未写源。
+- **运行边界**。经用户授权，本次使用 EasyV test 管理角色 `easyv` 及同环境 Redis，仅注入回环验收服务。临时 Web/API 已撤下，4 个验收账号均已停用并清除口令哈希，正式 API/Worker 继续关闭写回。常驻启用仍需配置独立的最小权限写回连接。私有回执目录为 `/opt/ontology-agent-release-private/b2-action-runtime-20261130-5d0e76e/`，含 `rename-evidence.json`、`block-evidence.json`。
+
+主干 CI 的 Web 契约和 Lint/Typecheck 已通过。Java CI 的采集持久化用例 `unchangedIncrementalChecksReuseFactsAndKeepAuditedResultAcrossReplay` 因 Java 纳秒与 PostgreSQL 微秒精度差异失败，B2 合入之前的 `97e7b04` 已复现同一失败。本轮未改采集实现。D 多屏业务验收仍单独记录。

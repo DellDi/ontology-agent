@@ -14,7 +14,7 @@
 ### 架构总纲与运行时基线（`docs/architecture/`）
 
 - [architecture/platform-abstraction-roadmap.md](./architecture/platform-abstraction-roadmap.md)：**路线 B 平台化抽象与通用本体底座演进总纲**（B1–B4 蓝图、架构红线与 Text-to-SQL 裁决）。
-- [architecture/ontology-agent-runtime.md](./architecture/ontology-agent-runtime.md)：本体契约、时间语义、受治理工具边界、A/B/C/D 分阶段基线与 V33–V36 当前运行真相。
+- [architecture/ontology-agent-runtime.md](./architecture/ontology-agent-runtime.md)：本体契约、时间语义、受治理工具边界、A/B/C/D 分阶段基线与 V33–V37 当前运行状态。
 - [architecture/java-architecture-baseline.md](./architecture/java-architecture-baseline.md)：`backend-java` 模块化单体分层规范、类型边界、Spring AI 隔离规则与 ArchUnit 架构门禁。
 - [architecture/multi-domain-runtime-architecture.md](./architecture/multi-domain-runtime-architecture.md)：多领域运行时内核（Capability、Job Pin、Scope、Evidence/Conclusion 契约）与新领域接入标准。
 
@@ -31,7 +31,7 @@
 
 - [environments.md](./environments.md)：本地开发（3000）与公司验收 `easyv-dev`（3100）的环境隔离、数据快照来源、账号体系与防错护栏（**操作前必读**）。
 - [local-infrastructure.md](./local-infrastructure.md)：本地 Docker Compose 基础设施拓扑（PostgreSQL 18、Redis 8、Cube、Neo4j 5）与宿主机联调约定。
-- [easyv-dev-deployment.md](./easyv-dev-deployment.md)：`easyv-dev` 共享平台库内部演示部署、V11–V36 运维发布边界、备份清理及历史发布回执。
+- [easyv-dev-deployment.md](./easyv-dev-deployment.md)：`easyv-dev` 共享平台库内部演示部署、V11–V37 运维发布边界、备份清理及历史发布回执。
 - [deployment.md](./deployment.md)：自托管生产容器拓扑（`compose.prod.yaml`）、preflight 检查、Flyway 独立迁移与健康诊断指南。
 - [runbooks/graph-sync-operations.md](./runbooks/graph-sync-operations.md)：Java Graph Sync 管理/系统 API、故障排查顺序与按冻结集合重放恢复 Runbook。
 

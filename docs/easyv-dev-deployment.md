@@ -5,6 +5,12 @@
 一次性 `ingest` 或独立 `release-worker` 容器。Property 从平台库中的受控 `erp_staging` 物化 canonical facts，
 Cube 与 Neo4j 作为 Property 投影运行。
 
+## B2 共用动作运行时发布（2026-11-30）
+
+公司 `easyv-dev` 的 Web 和 Java 更新为经隔离演练的 `linux/amd64` 镜像 `b2-verify-27a325a`。部署配置来自 `5d0e76e`。发布排空分析任务后停止 Web 和 Java，备份平台库并核对 `pg_restore --list`，再独立执行 Flyway 的 V37。历史动作摘要与活动 Prompt V1 均保持。Java EasyV 健康检查 UP，登录页 HTTP 200，匿名会话接口返回 401。Cube、CubeStore 和暂停的采集发布 Worker 保持原容器。
+
+常驻 Java 保持源写回关闭。经用户授权，真实源验收通过只监听回环的临时 Web 和 Java 验证，临时使用 EasyV test 数据库管理员账号及同环境 Redis。备份、迁移日志和验收回执位于 `/opt/ontology-agent-release-private/b2-action-runtime-20261130-5d0e76e/`。业务动作核对及长期启用边界见 [B2 验收回执](./acceptance/route-b2-action-runtime-2026-11-30.md)。
+
 ## B1 大屏用图专题发布与对账（2026-11-29）
 
 ### SQL 模板 v2 发布复验

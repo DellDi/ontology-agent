@@ -1,6 +1,6 @@
 # 路线 B：平台化抽象与通用本体底座演进方案
 
-**状态：路线 B 为当前演进总纲 · B1 已闭环，B2 本地演练完成待 test 实测，B3 需求与实施计划已立项（2026-11-30）**
+**状态：路线 B 为当前演进总纲 · B1 已闭环，B2-v1 已通过公司 test 双动作验收，B3 需求与实施计划已立项（2026-11-30）**
 
 > **定位（Living Architecture Roadmap）**：明确项目从「EasyV 单领域硬编码闭环」演进为「可承接多领域、可产品化复制的通用本体智能体平台（对标 Palantir Foundry / AIP）」的 **B1–B4 四阶段抽象路径**，并保留对 [governed-text-to-sql-2026-11-28.md](../requirements/governed-text-to-sql-2026-11-28.md) 的明确评审裁决，消除范围摇摆。
 > - **近期需求重点**：[路线 B 近期落地需求重点与 B3 动态本体/动态集成需求说明](../requirements/platform-focus-and-b3-dynamic-ontology-2026-11-30.md)
@@ -30,7 +30,7 @@
 | **执行与控制内核** | `AnalysisService`、durable `jobs`/lease/幂等、SSE 事件回流、`analysis_execution_snapshots`、预算控制（8 步 / 4 指标 / 180s）、审计日志 | 保持稳定，不另起第二套 Agent Loop |
 | **数据版本与血缘** | `DatasetVersionSet`（不可变清单 + `V30` 零拷贝复用 + `V31` 退役回收 + 触发器防篡改） | L1 稳固；大规模外部数据源按需在 **B4** 演进至 L2 湖仓 Snapshot |
 | **AI 资产（Prompt / Tool / Skill）** | `prompt` feature（V36）、`toolregistry`、`SqlTemplate` 专用只读池与静态护栏、首个专题 Skill | **B1 已闭环**（见 [B1 回执](../acceptance/route-b1-governed-analysis-2026-11-29.md)） |
-| **动力学写回（Kinetic Action）** | `action.api.ActionRuntime`（V37）、并发准备锁、超时重领防覆盖、「块内改造 + 应用改名」双动作 | **B2-v1 本地与演练完成，待 `easyv-dev` 实测**；B2.5/B2-v2 见 [需求说明](../requirements/platform-focus-and-b3-dynamic-ontology-2026-11-30.md) |
+| **动力学写回（Kinetic Action）** | `action.api.ActionRuntime`（V37）、并发准备锁、超时重领防覆盖、「块内改造 + 应用改名」双动作 | **B2-v1 在 `easyv-dev` 通过双动作真实源验收**；B2.5/B2-v2 见 [需求说明](../requirements/platform-focus-and-b3-dynamic-ontology-2026-11-30.md) |
 | **本体治理与语义** | `V1__init.sql` 已建 14 张 `platform.ontology_*` 治理审批表；`SemanticModel` + `CubeModelGenerator` 已验证强类型 IR | **下一阶段重点（B3）**：运行语义仍由 `SemanticModel.discover()` 加载 Java 声明，尚未消费可热发布的动态元数据与 Cube 版本隔离 |
 | **前端工作台呈现** | 柱/线/饼/表同源切换、对象句柄下钻、方案预览弹窗、共用 `ActionConfirmation` | **B4 远期演进**：逐步收敛为元数据驱动的类型化结果与通用 Action 表单 |
 
@@ -95,7 +95,7 @@ flowchart TB
 
 ---
 
-### 阶段 B2：通用 Kinetic Action 运行时（Action Runtime）— 🟡 B2-v1 本地演练完成，待 test 实测
+### 阶段 B2：通用 Kinetic Action 运行时（Action Runtime）— B2-v1 公司 test 双动作验收通过
 
 | 模块 | 核心设计与包落点 | 关键边界与防退化护栏 |
 |---|---|---|
@@ -103,7 +103,7 @@ flowchart TB
 | **2. 插件化执行器（演进）** | B2-v1 已接入「块内改造」与「应用改名」双数据库写回动作；等出现首个真实外部 HTTP 写回目标时再在 B2-v2 实现 `HttpWebhookActionExecutor`（`connectionRef` 注入凭据）。 | 写回凭据仅由部署环境引用，严禁入库或暴露给 LLM；模型永远只能产出提案，不可直接触发 `confirm`。 |
 | **3. 通用前端确认契约** | B2-v1 已抽出共享 `ActionConfirmation` 确认/核查控件；B2.5/B2-v2 按需收敛通用 `ActionProposalBlock`（前后 Diff 描述、影响范围与统一确认入口）。 | 重复提交幂等保护；前态变更直接拒绝并要求重新 `prepare`，严禁静默覆盖人工编辑。 |
 
-- **当前状态**：B2-v1 已完成本地 966 项 Java / 369 项 Web 回归与 V36 → V37 → B1 回切安装包演练，完整记录见 [B2 实施与演练回执](../acceptance/route-b2-action-runtime-2026-11-30.md)。待修补 P1 评审项并在 `easyv-dev` 完成真实源验收，详见 [路线 B 实施计划](../plans/route-b-execution-plan-2026-11-30.md)。
+- **当前状态**：B2-v1 已修复评审项，完成本地 967 项 Java / 370 项 Web 回归及 V36 → V37 和 B1 应用回切演练。公司 `easyv-dev` 已发布 V37，块内改造及应用改名完成真实源验收，常驻写回保持关闭。见 [B2 实施与验收回执](../acceptance/route-b2-action-runtime-2026-11-30.md)。
 
 ---
 
