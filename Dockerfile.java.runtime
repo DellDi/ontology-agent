@@ -1,4 +1,4 @@
-ARG JAVA_RUNTIME_BASE=quay.io/centos/centos:stream9-minimal@sha256:0b99db0d872f5e28d7d0d9e05abc29e2475ce3a985fa63bcd4357b78aa6d5c95
+ARG JAVA_RUNTIME_BASE=quay.io/centos/centos:stream9-minimal@sha256:d6cb1b8dfb2854dad8b5bd29affa165586ba957f6f245158902852b4f490744b
 FROM ${JAVA_RUNTIME_BASE}
 
 RUN microdnf install -y java-21-openjdk-headless shadow-utils \
