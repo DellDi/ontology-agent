@@ -1,17 +1,17 @@
 # Ontology Agent Runtime：本体契约 + 受治理工具 + 多步智能体
 
 > **文档定位（Living Spec）**：本文档维护运行时语义层、时间语义、受治理工具边界、A/B/C/D 当前分阶段基线与架构约束的**当前系统真相**。
-> - 历史实施与验收流水账（2026-09-24 至 2026-10-19，原第 9–14.34 节）已无损归档至 [历史实施与验收流水账](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md)。
+> - 历史实施与验收流水账（2026-09-24 至 2026-10-19，原第 9–14.34 节）已无损归档至 [历史实施与验收流水账](../archive/ontology-agent-runtime-log-2026-10-19.md)。
 > - 文档总导航见 [docs/README.md](../README.md)；环境隔离与数据真相见 [环境与数据说明](../environments.md) 与 [easyv-dev 部署说明](../easyv-dev-deployment.md)。
 > - 与现有基线关系：沿用 [Multi-domain Runtime Architecture](./multi-domain-runtime-architecture.md) 的 Capability、binding、Job pin、证据与审计主链，并按本文 §7 调整原“Main Agent 只调用一次 workflow tool”约束；Java 分层继续遵循 [Java Architecture Baseline](./java-architecture-baseline.md)。
 >
 > **当前基线总览（基于源码与最新验收回执）**：
-> - **A 语义问数**：已完成并部署上线（归档日志 [§9](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#9-a0-验证结果2026-09-24已通过)、[§10](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#10-a-阶段实施与评测结果2026-09-29)）。
-> - **B 对象与智能体**：已完成工程收尾并发布，详见 [B 工程收尾验收](../acceptance/b-closeout.md)；「30 份样本业务评分校准」与「159 条历史可变快照输入认证 / 上游新增不可变输入留证」继续保留独立门禁。
-> - **C 动作闭环（普通原型块）**：原执行实现（含源端分支）已完成用户流程验收；2026-10-19 按“业务源项目原则上不改造”调整为本项目内数据库写回适配器（`EasyVBlockActionDatabaseAdapter`，复用 V32 动作与确认/审计链，`EASYV_ACTION_ENABLED` 默认关闭）。本地与授权测试业务源文案写回及缓存同步已验证，**公司环境写回未启用，新适配器公司发布与全流程重验尚未执行**，详见 [C 块内改造](../acceptance/easyv-block-improvement-plan.md) 与 [写回适配器](../acceptance/easyv-writeback-adapter.md)。
-> - **D 一批大屏的检查与改进**：目录选屏、检查和批次复核已发布到公司 test，隔离源走通过准备、确认和读回。完整业务验收还需在授权的 EasyV 源端完成必要改动和读回复核。见 [D 专项计划](../acceptance/d-operations-plan.md)。
+> - **A 语义问数**：已完成并部署上线（归档日志 [§9](../archive/ontology-agent-runtime-log-2026-10-19.md#9-a0-验证结果2026-09-24已通过)、[§10](../archive/ontology-agent-runtime-log-2026-10-19.md#10-a-阶段实施与评测结果2026-09-29)）。
+> - **B 对象与智能体**：已完成工程收尾并发布，详见 [B 工程收尾验收](../acceptance/b-closeout-2026-10-13.md)；「30 份样本业务评分校准」与「159 条历史可变快照输入认证 / 上游新增不可变输入留证」继续保留独立门禁。
+> - **C 动作闭环（普通原型块）**：原执行实现（含源端分支）已完成用户流程验收；2026-10-19 按“业务源项目原则上不改造”调整为本项目内数据库写回适配器（`EasyVBlockActionDatabaseAdapter`，复用 V32 动作与确认/审计链，`EASYV_ACTION_ENABLED` 默认关闭）。本地与授权测试业务源文案写回及缓存同步已验证，**公司环境写回未启用，新适配器公司发布与全流程重验尚未执行**，详见 [C 块内改造](../plans/c-block-improvement-plan-2026-10-19.md) 与 [写回适配器](../acceptance/c-writeback-adapter-2026-10-19.md)。
+> - **D 一批大屏的检查与改进**：目录选屏、检查和批次复核已发布到公司 test，隔离源走通过准备、确认和读回。完整业务验收还需在授权的 EasyV 源端完成必要改动和读回复核。见 [D 专项计划](../plans/d-batch-screen-review-plan-2026-10-31.md)。
 > - **V33–V36 近期扩展**：本地业务快照仍为 2026-10-27 的 V33 数据。公司 test 已迁移至 V36，使用 11 月 23 日正式采集的 13 产品冻结集。该次采集已复验正式只读账号可读 11 张源表，采集发布 Worker 保持暂停。V34 动态面板仍需专项业务验收。见 [test 发布记录](../easyv-dev-deployment.md)。
-> - **路线 B 的 B1**：首个只读用图对照专题的模板 v2 已在 easyv-dev 发布并通过两屏对账，覆盖 15 个区域、30 个组件。Prompt 在线发布与回退及 80+2 题模型门禁已通过。模板 v2 使用经业务确认的旧场景映射。见 [B1 进度](./platform-abstraction-roadmap.md#b1-实施记录)。
+> - **路线 B 的 B1**：首个只读用图对照专题的模板 v2 已在 easyv-dev 发布并通过两屏对账，覆盖 15 个区域、30 个组件。Prompt 在线发布与回退及 80+2 题模型门禁已通过。模板 v2 使用经业务确认的旧场景映射。见 [B1 验收回执](../acceptance/route-b1-governed-analysis-2026-11-29.md)。
 > - **Property 域**：代码维持 `PROPERTY_DOMAIN_ENABLED` 开关控制，本地与 `easyv-dev` 均显式关闭（封存），恢复仍依赖真实 ERP 数据接入与 Neo4j 投影验收。
 
 ---
@@ -39,11 +39,11 @@
 参考：Palantir 社区 [Object Query 规则](https://community.palantir.com/t/important-improvements-needed-to-automated-prompt-instructions/4858)、[AIP Logic 时间计算建议](https://community.palantir.com/t/can-aip-logic-query-timeseries/906)；[Cube 查询格式](https://docs.cube.dev/reference/core-data-apis/rest-api/query-format)。
 
 共识：语义契约 → 模型生成受约束查询 → 确定性计算 → 校验失败回传重试 → 向用户展示理解 → 评测集门禁。
-本项目采用结构化时间表达与确定性解析，不以不断追加关键词规则扩展时间能力。2026-09-29 补充的 Palantir 官方依据与本项目取舍见归档日志 [§11.8](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#118-官方实践依据与项目取舍)。
+本项目采用结构化时间表达与确定性解析，不以不断追加关键词规则扩展时间能力。2026-09-29 补充的 Palantir 官方依据与本项目取舍见归档日志 [§11.8](../archive/ontology-agent-runtime-log-2026-10-19.md#118-官方实践依据与项目取舍)。
 
 ## 3. 目标架构
 
-以下为运行架构与受治理执行链路；历史落地细节见归档日志 [§9–§14](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md)，专题进展见各验收文档。通用动作平台与在线配置管理当前未实施。
+以下为运行架构与受治理执行链路；历史落地细节见归档日志 [§9–§14](../archive/ontology-agent-runtime-log-2026-10-19.md)，专题进展见各验收文档。通用动作平台与在线配置管理当前未实施。
 
 ```text
                    Ontology（唯一契约；Java 声明、版本冻结、审计）
@@ -131,11 +131,11 @@ order[], limit  limit ≤ 5000；达到上限视为截断失败
 
 | 阶段 | 目标 | 当前状态与依据 |
 |---|---|---|
-| **A0 验证** | 本体声明 EasyV 对象/属性/关系/指标 → 生成 Cube 模型；`queryRewrite` 强制版本；`TimeExpression` 解析器 | **已完成**（2026-09-24 验收通过，见归档 [§9](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#9-a0-验证结果2026-09-24已通过)） |
-| **A 语义问数** | 生产过程对象入本体与 Cube；`QueryIntent` 规划/纠错/澄清；移除正则与默认回退；评测集与 `easyv-dev` 验收 | **已完成并上线**（2026-09-29 验收通过，见归档 [§10](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#10-a-阶段实施与评测结果2026-09-29)） |
-| **B 对象与智能体（含 A 扩展）** | 原型/区域/组件/应用/质量节点接入；对象查询/穿透、有限多步 Agent Loop、结构画布、精确统计下钻、关联统计、时间线与自然业务解释 | **工程收尾并已发布**（见 [B 工程收尾验收](../acceptance/b-closeout.md)、[业务问题清单](../acceptance/easyv-business-questions.md)、[质量 P0 实施](../acceptance/easyv-quality-p0-implementation.md) 与归档 [§11–§14.26](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#11-原型设计分析与可复用呈现路线2026-09-29-经用户确认结构统计已发布b1-待实施)）。**独立未关闭门禁**：30 份样本业务评分校准、159 条历史可变快照输入认证 / 上游新增不可变留证 |
-| **C 动作闭环（普通原型块）** | EasyV 普通原型块主题/指标/图形契合度诊断 → 重组/文案提案 → 人工确认 → 精确写回 → 读回与源页复验 | **原执行链路验收通过；已切换为数据库写回适配器（默认关闭），公司尚未启用/发布**（见 [C 块内改造](../acceptance/easyv-block-improvement-plan.md)、[写回适配器](../acceptance/easyv-writeback-adapter.md) 及归档 [§14.28–§14.34](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#1428-c-开始实施块内诊断与具体重组提案2026-10-16本地)） |
-| **D 一批大屏的检查与改进** | 目录选屏与用途 → 完整区域/指标依据检查 → 有依据的改法 → 逐项确认应用 → 实际结果与人工基线复核 | **批次复核已发布公司 test**，隔离源保存和读回已演练。真实源改造与效果复核仍待验收。见 [D 专项计划](../acceptance/d-operations-plan.md) |
+| **A0 验证** | 本体声明 EasyV 对象/属性/关系/指标 → 生成 Cube 模型；`queryRewrite` 强制版本；`TimeExpression` 解析器 | **已完成**（2026-09-24 验收通过，见归档 [§9](../archive/ontology-agent-runtime-log-2026-10-19.md#9-a0-验证结果2026-09-24已通过)） |
+| **A 语义问数** | 生产过程对象入本体与 Cube；`QueryIntent` 规划/纠错/澄清；移除正则与默认回退；评测集与 `easyv-dev` 验收 | **已完成并上线**（2026-09-29 验收通过，见归档 [§10](../archive/ontology-agent-runtime-log-2026-10-19.md#10-a-阶段实施与评测结果2026-09-29)） |
+| **B 对象与智能体（含 A 扩展）** | 原型/区域/组件/应用/质量节点接入；对象查询/穿透、有限多步 Agent Loop、结构画布、精确统计下钻、关联统计、时间线与自然业务解释 | **工程收尾并已发布**（见 [B 工程收尾验收](../acceptance/b-closeout-2026-10-13.md)、[业务问题清单](../requirements/easyv-business-questions-2026-10-10.md)、[质量 P0 实施](../acceptance/easyv-quality-p0-2026-10-10.md) 与归档 [§11–§14.26](../archive/ontology-agent-runtime-log-2026-10-19.md#11-原型设计分析与可复用呈现路线2026-09-29-经用户确认结构统计已发布b1-待实施)）。**独立未关闭门禁**：30 份样本业务评分校准、159 条历史可变快照输入认证 / 上游新增不可变留证 |
+| **C 动作闭环（普通原型块）** | EasyV 普通原型块主题/指标/图形契合度诊断 → 重组/文案提案 → 人工确认 → 精确写回 → 读回与源页复验 | **原执行链路验收通过；已切换为数据库写回适配器（默认关闭），公司尚未启用/发布**（见 [C 块内改造](../plans/c-block-improvement-plan-2026-10-19.md)、[写回适配器](../acceptance/c-writeback-adapter-2026-10-19.md) 及归档 [§14.28–§14.34](../archive/ontology-agent-runtime-log-2026-10-19.md#1428-c-开始实施块内诊断与具体重组提案2026-10-16本地)） |
+| **D 一批大屏的检查与改进** | 目录选屏与用途 → 完整区域/指标依据检查 → 有依据的改法 → 逐项确认应用 → 实际结果与人工基线复核 | **批次复核已发布公司 test**，隔离源保存和读回已演练。真实源改造与效果复核仍待验收。见 [D 专项计划](../plans/d-batch-screen-review-plan-2026-10-31.md) |
 | **V33–V36 近期扩展** | 核心指标区域、动态面板、图表规则与后台配置审计、Prompt 版本 | **公司 test 已迁移至 V36**，V34 动态面板专项验收仍待完成。本地快照停在 V33。B1 首个专题已用公司冻结集对账。见 [环境与数据](../environments.md)、[发布回执](../easyv-dev-deployment.md) |
 
 路线保持 **A 语义问数 → B 对象与智能体 → C 动作闭环 → D 一批大屏的检查与改进**。D 目标以 2026-10-25 修订及 2026-10-31 确认为准：复用 C 的对象准备、确认、权限、审计和完整读回，先交付一批大屏的检查与实际改进；目录、核心指标及动态面板沿已有对象契约接入，不因可读、可展示就默认可写。近期不建设独立任务调度/审批/指派平台、未校准通用总分或自动批改。
@@ -149,32 +149,32 @@ order[], limit  limit ≤ 5000；达到上限视为截断失败
 - [x] 本体声明应用、原型任务、流水线节点、Forge 任务、反馈对象与关系，支持派生指标与反馈双时间口径（操作时间 / 应用创建时间）。
 - [x] Java Cube 适配器签发含冻结 `productVersions` 的 JWT，识别 `SEMANTIC_VERSION_*` fail loud；Cube 独立于 Property profile 运行，使用 `JAVA_DATABASE_URL` 派生的 facts 只读角色。
 - [x] `QueryIntent` JSON Schema + 校验器 + 结构化错误纠错与澄清分支；移除 `EasyVDateRange` 正则、`requireFacts` 全局门禁、`DEFAULT_KEYS` 回退与主 Agent 复读调用；界面交付“我的理解”条与结构化追问调整。
-- [x] 评测集 `EasyVPlanningEvalIT`（80 题，含 55 题时间语义）与 `easyv-dev` 真实账号端到端验收通过（详见归档 [§9–§10](../acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#9-a0-验证结果2026-09-24已通过)）。
+- [x] 评测集 `EasyVPlanningEvalIT`（80 题，含 55 题时间语义）与 `easyv-dev` 真实账号端到端验收通过（详见归档 [§9–§10](../archive/ontology-agent-runtime-log-2026-10-19.md#9-a0-验证结果2026-09-24已通过)）。
 
 **B 对象与智能体（工程收尾并发布；独立业务校准与历史输入认证未关闭）**
 
 - [x] 原型/区域/组件/应用/质量节点与方案库结构接入（V21–V28，含结构树、槽位绑定、评分观测、组件百分比几何、质量 P0 原文与业务语义文案）。
-- [x] 对象读取/关系穿透、有限多步 Agent Loop、结构画布、区域组件联动、图表/表格视图切换、排序筛选、精确统计下钻（含时间桶/比较期/派生指标依据/一跳关联）、关联全量统计与操作记录时间线交付并发布（[B 工程收尾验收](../acceptance/b-closeout.md)）。
+- [x] 对象读取/关系穿透、有限多步 Agent Loop、结构画布、区域组件联动、图表/表格视图切换、排序筛选、精确统计下钻（含时间桶/比较期/派生指标依据/一跳关联）、关联全量统计与操作记录时间线交付并发布（[B 工程收尾验收](../acceptance/b-closeout-2026-10-13.md)）。
 - [ ] **业务评分校准**：用完整真实渲染与业务可读性标注校准并版本化 `easyv-adaptation-v1`（已准备 30 份样本，业务标签与真实渲染证据尚空）。
 - [ ] **历史与新增生成输入认证**：明确历史 159 条可变 `PipelineCompleted` 快照可认证范围，并由上游保留新增生成的不可变输入、规则、候选与结果证据；已被覆盖的历史输入不承诺恢复。
 
 **C 动作闭环（原流程验收通过；已切数据库写回适配器，公司未启用/未发布）**
 
-- [x] 普通原型块主题/指标/图形与文案诊断提案、不可变准备、人工确认保存、事务读回、源 Redis 失效与重复确认幂等语义实现；原新增 EasyV 接口路线（含三列重组用户流程）与新数据库写回适配器（`EasyVBlockActionDatabaseAdapter`）授权测试源文案写回及编辑投影/缓存重建分别通过本地/测试源验收（[C 块内改造](../acceptance/easyv-block-improvement-plan.md)、[写回适配器](../acceptance/easyv-writeback-adapter.md)）。
+- [x] 普通原型块主题/指标/图形与文案诊断提案、不可变准备、人工确认保存、事务读回、源 Redis 失效与重复确认幂等语义实现；原新增 EasyV 接口路线（含三列重组用户流程）与新数据库写回适配器（`EasyVBlockActionDatabaseAdapter`）授权测试源文案写回及编辑投影/缓存重建分别通过本地/测试源验收（[C 块内改造](../plans/c-block-improvement-plan-2026-10-19.md)、[写回适配器](../acceptance/c-writeback-adapter-2026-10-19.md)）。
 - [x] 公司平台 V32 动作表迁移与对应代码包随工作台更新已部署至 `easyv-dev`，但 `EASYV_ACTION_ENABLED` 保持关闭。
 - [ ] **新适配器公司发布与真实源重验**：在公司目标环境按明确权限与安全边界验证新写回适配器全流程并记录发布回执；不以旧接口浏览器验收替代新适配器实测。
 
 **D 一批大屏的检查与改进（首批推进中，完整 D 业务验收未通过）**
 
-- [x] 运维基础：V29 定时发布入队机制（默认关闭）、V30 无变化产品/集合复用、V31 版本保留清理（每日 03:00 已上线公司）、D 输入采集/发布时点溯源、D1 数据健康与 D2 按需生成失败巡检已发布公司（[D 专项计划](../acceptance/d-operations-plan.md)）。
+- [x] 运维基础：V29 定时发布入队机制（默认关闭）、V30 无变化产品/集合复用、V31 版本保留清理（每日 03:00 已上线公司）、D 输入采集/发布时点溯源、D1 数据健康与 D2 按需生成失败巡检已发布公司（[D 专项计划](../plans/d-batch-screen-review-plan-2026-10-31.md)）。
 - [x] 首批闭环本地实现：目录选择 1–3 张大屏发起检查（`/api/easyv/workspace/prototypes/review` + `InitialObjectSelection`）、整批范围续接、批量补齐全部区域与指标语义依据，以及单指标块批量文案候选原文对齐约束（已通过 local-dev 快照与 Java/Web 测试）。
-- [ ] **D 业务验收与发布**：解决建议质量与必要性评审问题，在恢复真实写回源连接后完成用户逐项确认修改、源端完整读回与目标外内容保护、同范围人工步骤与耗时基线对比及公司发布（[D 专项计划](../acceptance/d-operations-plan.md)）。
+- [ ] **D 业务验收与发布**：解决建议质量与必要性评审问题，在恢复真实写回源连接后完成用户逐项确认修改、源端完整读回与目标外内容保护、同范围人工步骤与耗时基线对比及公司发布（[D 专项计划](../plans/d-batch-screen-review-plan-2026-10-31.md)）。
 
 **近期领域扩展（V33–V35）**
 
-- [x] **V33 核心指标区域与 saas-test 全量刷新（2026-10-27）**：识别 `metric_role=core/module`、主视觉 `fillLayout` 并集叠放与小数跨度，已完成公司发布与本地快照同步（[核心指标刷新](../acceptance/easyv-core-metrics-refresh.md)）。
-- [x] **V34 原型动态面板接入（2026-10-31，仅代码与本地契约）**：完成 `render="dynamic-panel"` + `tabV2`/`panelSwitch` 解析、物化与页签画布切换；未发布公司，待新源快照真实验收（[原型动态面板接入](../acceptance/easyv-dynamic-panels.md)）。
-- [x] **V35 图表配置规则与后台配置审计（2026-11-05，公司 test 已发布）**：接入 `easyv-chart-type`、`easyv-chart-category`、`easyv-chart-priority`（面向 EasyV 账号的全局参考）与 `easyv-config-audit`（仅 `PLATFORM_ADMIN`），已完成公司 test V35 迁移、RECONCILE 采集（`ingest-650b7225-0f93-4404-bbd6-3edf665dfc84`）及服务更新（[图表规则与审计](../acceptance/easyv-chart-configuration.md)）。
+- [x] **V33 核心指标区域与 saas-test 全量刷新（2026-10-27）**：识别 `metric_role=core/module`、主视觉 `fillLayout` 并集叠放与小数跨度，已完成公司发布与本地快照同步（[核心指标刷新](../acceptance/easyv-core-metrics-refresh-2026-10-27.md)）。
+- [x] **V34 原型动态面板接入（2026-10-31，仅代码与本地契约）**：完成 `render="dynamic-panel"` + `tabV2`/`panelSwitch` 解析、物化与页签画布切换；未发布公司，待新源快照真实验收（[原型动态面板接入](../acceptance/easyv-dynamic-panels-2026-10-31.md)）。
+- [x] **V35 图表配置规则与后台配置审计（2026-11-05，公司 test 已发布）**：接入 `easyv-chart-type`、`easyv-chart-category`、`easyv-chart-priority`（面向 EasyV 账号的全局参考）与 `easyv-config-audit`（仅 `PLATFORM_ADMIN`），已完成公司 test V35 迁移、RECONCILE 采集（`ingest-650b7225-0f93-4404-bbd6-3edf665dfc84`）及服务更新（[图表规则与审计](../acceptance/easyv-chart-configuration-2026-11-05.md)）。
 - [ ] **V35 后续运维与本地同步**：2026-11-23 已用正式只读角色复验 11 张表权限并完成 RECONCILE，常驻发布 Worker 保持暂停。仍待按需同步含 V35 的正式冻结集至本地。
 
 ### 6.2 遗留边界与跨领域状态

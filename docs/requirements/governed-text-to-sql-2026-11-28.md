@@ -2,15 +2,15 @@
 
 **状态：专题设计参考 · 2026-11-28**
 
-当前排期以 [路线 B](./platform-abstraction-roadmap.md) 为准。本文保留查询、类型化结果、评测与本体闭环的设计细节。首题标准答案与参数化查询纳入 B1，保留需求和本地快照核对。第 9–11 节保留专题提案与原有分批细节，其中解析器和 Cube SQL API 探针、自由 SQL 执行及其盲测目前不排期。后续重开条件和正式执行顺序见路线 B。
+当前排期以 [路线 B](../architecture/platform-abstraction-roadmap.md) 为准。本文保留查询、类型化结果、评测与本体闭环的设计细节。首题标准答案与参数化查询纳入 B1，保留需求和本地快照核对。第 9–11 节保留专题提案与原有分批细节，其中解析器和 Cube SQL API 探针、自由 SQL 执行及其盲测目前不排期。后续重开条件和正式执行顺序见路线 B。
 
 面向产品、数据、后端和前端评审者。方案在现有 Ontology Agent 中增加一条受治理的长尾分析路径，并让团队把验证过的问题沉淀为可复用能力。首期用 EasyV 真实问题验收，用同一份数据结果支持结论、图表、对象下钻和后续改造。
 
 ## 1. 背景与现状
 
-项目先完成了语义问数和对象下钻，随后将 EasyV 原型区块的检查、方案预览、人工确认和写回纳入同一工作台。D 阶段要验证一批真实大屏从选范围、看证据到确认改造、复核结果的业务闭环。批次复核已发布到 test，并有隔离源保存演练。真实源上的整批改造仍须按 D 的业务门槛单独验收。[运行时路线](./ontology-agent-runtime.md#6-分阶段目标与退出门禁) · [D 阶段计划与演练](../acceptance/d-operations-plan.md)
+项目先完成了语义问数和对象下钻，随后将 EasyV 原型区块的检查、方案预览、人工确认和写回纳入同一工作台。D 阶段要验证一批真实大屏从选范围、看证据到确认改造、复核结果的业务闭环。批次复核已发布到 test，并有隔离源保存演练。真实源上的整批改造仍须按 D 的业务门槛单独验收。[运行时路线](../architecture/ontology-agent-runtime.md#6-分阶段目标与退出门禁) · [D 阶段计划与演练](../plans/d-batch-screen-review-plan-2026-10-31.md)
 
-前序阶段仍有未关闭的门禁，判断能否与 D 并行时须一并考虑。B 的 30 份样本业务评分校准和历史生成输入认证尚未完成。C 的公司写回未启用，新写回适配器未在公司环境重验。D 的完整业务验收未通过。公司发布 Worker 暂停，新来源采集与真实写回等待上游连通。本地业务快照停在 2026-10-27，不含 V35 图表配置。 [当前分阶段基线](./ontology-agent-runtime.md#61-当前分阶段基线) · [环境与数据](../environments.md)
+前序阶段仍有未关闭的门禁，判断能否与 D 并行时须一并考虑。B 的 30 份样本业务评分校准和历史生成输入认证尚未完成。C 的公司写回未启用，新写回适配器未在公司环境重验。D 的完整业务验收未通过。公司发布 Worker 暂停，新来源采集与真实写回等待上游连通。本地业务快照停在 2026-10-27，不含 V35 图表配置。 [当前分阶段基线](../architecture/ontology-agent-runtime.md#61-当前分阶段基线) · [环境与数据](../environments.md)
 
 | 已有基础 | 当前边界 |
 |---|---|
@@ -25,7 +25,7 @@
 
 这一判断目前缺少量化依据，仓库里没有 DSL 表达不了的真实问题清单。已核对的只有首题：它要从组件经图表配置走到场景推荐，共两跳，还要比较两条路径上的场景字段，超出 `QueryIntent` 一跳成员路径的表达范围。其余长尾需求在批次 0 取证后认定。 [成员路径解析源码](../../backend-java/src/main/java/com/dip3/ontologyagent/semantic/api/SemanticModel.java)
 
-旧多领域架构将“通用 NL2SQL”列作非目标。此稿提议增加授权数据产品上的受治理 SQL 路径，并沿用现有版本、权限和审计契约。评审通过后再更新运行时基线。 [多领域架构边界](./multi-domain-runtime-architecture.md#13-非目标)
+旧多领域架构将“通用 NL2SQL”列作非目标。此稿提议增加授权数据产品上的受治理 SQL 路径，并沿用现有版本、权限和审计契约。评审通过后再更新运行时基线。 [多领域架构边界](../architecture/multi-domain-runtime-architecture.md#13-非目标)
 
 ### 1.1 与现行基线的关系
 
@@ -33,14 +33,14 @@
 
 | 现行约束 | 出处 | 本稿处理 |
 |---|---|---|
-| 不实现通用 NL2SQL | [多领域架构 §13](./multi-domain-runtime-architecture.md#13-非目标) | **修改。** 增加授权逻辑对象上的受限只读 SQL，默认关闭。物理表、写语句和跨领域查询仍不开放。 |
-| 不让 LLM 执行权限、SQL、Join 或指标计算 | [多领域架构 §13](./multi-domain-runtime-architecture.md#13-非目标) · [运行时 §3.1](./ontology-agent-runtime.md#31-职责边界) | **部分修改。** 权限、版本绑定和执行仍只由 Java 完成。模型可以提交含关联与临时计算的候选 SQL，通过服务端校验和改写后才执行。已发布指标不得在 SQL 中重新定义。 |
+| 不实现通用 NL2SQL | [多领域架构 §13](../architecture/multi-domain-runtime-architecture.md#13-非目标) | **修改。** 增加授权逻辑对象上的受限只读 SQL，默认关闭。物理表、写语句和跨领域查询仍不开放。 |
+| 不让 LLM 执行权限、SQL、Join 或指标计算 | [多领域架构 §13](../architecture/multi-domain-runtime-architecture.md#13-非目标) · [运行时 §3.1](../architecture/ontology-agent-runtime.md#31-职责边界) | **部分修改。** 权限、版本绑定和执行仍只由 Java 完成。模型可以提交含关联与临时计算的候选 SQL，通过服务端校验和改写后才执行。已发布指标不得在 SQL 中重新定义。 |
 | `QueryIntent` 不含 SQL 或 Cube 名称 | [查询意图源码](../../backend-java/src/main/java/com/dip3/ontologyagent/semantic/api/QueryIntent.java) | **保留。** `QueryIntent` 及其编译链不变，SQL 是另一个独立工具。 |
-| 模型只描述时间语义，不做日期运算 | [运行时 §4](./ontology-agent-runtime.md#4-时间语义规范) | **保留。** SQL 中的时间只能引用 Java 解析后的绑定参数。 |
-| 统计结果达到行数上限视为截断失败 | [运行时 §5](./ontology-agent-runtime.md#5-查询意图与工具边界) | **保留。** 结论所依据的结果被截断时执行失败，只有明细预览可以截断并标明行数。 |
-| V1 不支持 partial-success 结论 | [多领域架构 §4.6](./multi-domain-runtime-architecture.md#46-evidence-envelope) | **保留。** 必需来源失败时执行失败。“部分覆盖”只描述时间或对象范围上的已知缺口。 |
-| 历史回答中的对象默认读取最新发布数据，旧集合上的对象追问提示重新打开 | [2026-10-12 规则](../acceptance/easyv-business-questions.md#当前对象与历史回答分开读取2026-10-12本地) | **保留。** 同一次执行内的查询、下钻和函数使用同一冻结集合。 |
-| 不新增第二套 Agent loop，单轮最多 8 次工具调用、4 次指标查询、180 秒 | [多领域架构 §13](./multi-domain-runtime-architecture.md#13-非目标) · [运行时 §5](./ontology-agent-runtime.md#5-查询意图与工具边界) | **保留。** 新工具接入 `EasyVSemanticAgent` 现有循环，默认计入同一预算。 |
+| 模型只描述时间语义，不做日期运算 | [运行时 §4](../architecture/ontology-agent-runtime.md#4-时间语义规范) | **保留。** SQL 中的时间只能引用 Java 解析后的绑定参数。 |
+| 统计结果达到行数上限视为截断失败 | [运行时 §5](../architecture/ontology-agent-runtime.md#5-查询意图与工具边界) | **保留。** 结论所依据的结果被截断时执行失败，只有明细预览可以截断并标明行数。 |
+| V1 不支持 partial-success 结论 | [多领域架构 §4.6](../architecture/multi-domain-runtime-architecture.md#46-evidence-envelope) | **保留。** 必需来源失败时执行失败。“部分覆盖”只描述时间或对象范围上的已知缺口。 |
+| 历史回答中的对象默认读取最新发布数据，旧集合上的对象追问提示重新打开 | [2026-10-12 规则](./easyv-business-questions-2026-10-10.md#当前对象与历史回答分开读取2026-10-12本地) | **保留。** 同一次执行内的查询、下钻和函数使用同一冻结集合。 |
+| 不新增第二套 Agent loop，单轮最多 8 次工具调用、4 次指标查询、180 秒 | [多领域架构 §13](../architecture/multi-domain-runtime-architecture.md#13-非目标) · [运行时 §5](../architecture/ontology-agent-runtime.md#5-查询意图与工具边界) | **保留。** 新工具接入 `EasyVSemanticAgent` 现有循环，默认计入同一预算。 |
 
 ## 2. 目标与覆盖边界
 
@@ -172,7 +172,7 @@ Snowflake 的语义视图和验证查询库提供了语义约束与样例复用�
 
 ## 10. 实施计划
 
-以下保留专题原有的技术分解，任务排期按 [路线 B 的执行顺序](./platform-abstraction-roadmap.md#7-b1-执行顺序与持续推进)。其中“批次 1 不新增表”仅指专题查询切片，B1 的 Prompt 持久化单独评审。原计划按第 9 节的批次展开。每个工作项写明代码落点和可复核的验证，验证结论须标注环境。批次 1 不依赖自由 SQL 的评审结论，批次 2 只在结论为做时启动。
+以下保留专题原有的技术分解，任务排期按 [B1 执行顺序与验收核对表](../acceptance/route-b1-governed-analysis-2026-11-29.md#1-b1-执行顺序与验收核对表) 与 [路线 B 落地实施计划](../plans/route-b-execution-plan-2026-11-30.md)。其中“批次 1 不新增表”仅指专题查询切片，B1 的 Prompt 持久化单独评审。原计划按第 9 节的批次展开。每个工作项写明代码落点和可复核的验证，验证结论须标注环境。批次 1 不依赖自由 SQL 的评审结论，批次 2 只在结论为做时启动。
 
 ```mermaid
 flowchart LR
@@ -186,7 +186,7 @@ flowchart LR
 
 ### 10.1 通用约定
 
-- **分层落点。** 声明类型放 `semantic.api`，EasyV 的查询定义和业务函数放 `easyv.internal.domain`，工具编排放 `easyv.internal.application`，数据库执行放 `semantic.internal.adapter.out.postgres`。跨 feature 只依赖 `api` 包，沿用现有 ArchUnit 规则。 [Java 分层基线](./java-architecture-baseline.md)
+- **分层落点。** 声明类型放 `semantic.api`，EasyV 的查询定义和业务函数放 `easyv.internal.domain`，工具编排放 `easyv.internal.application`，数据库执行放 `semantic.internal.adapter.out.postgres`。跨 feature 只依赖 `api` 包，沿用现有 ArchUnit 规则。 [Java 分层基线](../architecture/java-architecture-baseline.md)
 - **契约先行。** 新工具、结果块和证据字段先改 `contracts/backend` 的 schema、OpenAPI 与 fixtures，再改 Java 与 Web。历史快照保持只读可渲染。
 - **开关与回退。** 自由 SQL 用独立开关控制，默认关闭，各环境分别显式开启。回退方式是关闭开关，已发布的预编查询不受影响。预编查询是随代码评审发布的静态定义，不另设开关。
 - **数据库变更。** 批次 1 不新增表，专用只读角色由 DBA 预创建，授权仿照现有 facts 只读角色在 migrate 入口幂等执行。批次 2 的行级隔离对象经 Flyway `V36+` 交付。

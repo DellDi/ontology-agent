@@ -237,16 +237,16 @@ tests/story-{epic}-{story}-{name}.test.mjs
 
 ## 📚 文档导航
 
-完整文档目录与一句话定位请查阅 **[docs/README.md](./docs/README.md)**：
+完整文档目录、命名规范与一句话定位请查阅 **[docs/README.md](./docs/README.md)**：
 
-- **当前系统真相（Living Specs）**：[Ontology Agent Runtime](./docs/architecture/ontology-agent-runtime.md)、[Java Architecture Baseline](./docs/architecture/java-architecture-baseline.md)、[Multi-domain Runtime Architecture](./docs/architecture/multi-domain-runtime-architecture.md) 与 [data-contracts](./docs/README.md#当前系统真相living-specs)
+- **系统基线（Living Specs）**：[路线 B 平台化演进总纲](./docs/architecture/platform-abstraction-roadmap.md)、[Ontology Agent Runtime](./docs/architecture/ontology-agent-runtime.md)、[Java Architecture Baseline](./docs/architecture/java-architecture-baseline.md)、[Multi-domain Runtime Architecture](./docs/architecture/multi-domain-runtime-architecture.md) 与 [数据契约](./docs/README.md#数据与语义契约docsdata-contracts)
+- **当前需求与实施计划**：[近期落地需求重点与 B3 动态本体说明](./docs/requirements/platform-focus-and-b3-dynamic-ontology-2026-11-30.md)、[路线 B 落地实施计划](./docs/plans/route-b-execution-plan-2026-11-30.md)
 - **运行与环境**：[环境与数据说明](./docs/environments.md)（本地 3000 与公司 `easyv-dev` 3100 隔离护栏）、[本地基础设施基线](./docs/local-infrastructure.md)、[easyv-dev 内部演示部署](./docs/easyv-dev-deployment.md)、[自托管容器部署指南](./docs/deployment.md)
-- **活跃验收与设计**：见 [docs/README.md#活跃验收与设计](./docs/README.md#活跃验收与设计)（B 收尾、C 块内改造/写回适配器、D 专项计划、V33–V35 接入及工作台 UI 设计/审查）
-- **历史归档**：见 [docs/README.md#历史归档](./docs/README.md#历史归档)（含 [2026-09-24 至 2026-10-19 历史实施与验收流水账](./docs/acceptance/archive/ontology-agent-runtime-2026-09-10-log.md)）
+- **验收与历史归档**：[B1 验收回执](./docs/acceptance/route-b1-governed-analysis-2026-11-29.md)、[B2 演练回执](./docs/acceptance/route-b2-action-runtime-2026-11-30.md)、[2026-09-24 至 2026-10-19 历史流水账](./docs/archive/ontology-agent-runtime-log-2026-10-19.md)（完整列表见 [docs/README.md](./docs/README.md)）
 
 ## 📝 更新日志
 
-查看 [AGENTS.md](./AGENTS.md) 获取工程规范；当前演进基线与分阶段状态见 [Ontology Agent Runtime](./docs/architecture/ontology-agent-runtime.md)，历史阶段流水账见 [历史实施与验收流水账](./docs/acceptance/archive/ontology-agent-runtime-2026-09-10-log.md)，完整索引见 [文档总索引](./docs/README.md)。
+查看 [AGENTS.md](./AGENTS.md) 获取工程规范；当前演进基线与分阶段状态见 [Ontology Agent Runtime](./docs/architecture/ontology-agent-runtime.md)，历史阶段流水账见 [历史实施与验收流水账](./docs/archive/ontology-agent-runtime-log-2026-10-19.md)，完整索引见 [文档总索引](./docs/README.md)。
 
 ## 🤝 贡献
 

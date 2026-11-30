@@ -1,6 +1,6 @@
 # EasyV 质量闭环 P0 实施与验证
 
-日期：2026-10-10。对应路线：`easyv-quality-evaluation-plan.md`。用户已授权实施、公司只读核实及必要发布；U1 答复为“尚未确认，先保留现有生命周期”。
+日期：2026-10-10。对应路线：[easyv-quality-evaluation-2026-10-10.md](../requirements/easyv-quality-evaluation-2026-10-10.md)。用户已授权实施、公司只读核实及必要发布；U1 答复为“尚未确认，先保留现有生命周期”。
 
 ## 本期边界
 

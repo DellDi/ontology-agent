@@ -23,7 +23,7 @@ easyv-dev 的 Web、Java API 和分析 Worker 更新到 `b1-easyv-20261129-b8868
 
 冻结集 `ingest-9cd75f5f-34b5-4072-b9fd-361819ee44bf`（13 类产品）上，用仅有来源主体 `8` 权限的临时验收账号，经工作台 BFF 发起两张大屏的只读分析，真实模型选中审核模板并完成。按同冻结集读取事实、独立分类计数，和模板审计逐项核对 **22 个分组、15 个区域、30 个组件**。首选 21、次选 7、未列入当前推荐 2。图表数据和下钻区域绑定逐条一致，另实读一条下钻验证对应区域。混入其他主体大屏时返回 `OBJECT_NOT_FOUND`。验收账号已退出并停用。对账使用现有冻结集，采集和源写回均保持关闭。
 
-执行 ID `f10ccb61-4ddb-3258-b3ee-4862e3cbcd8d`，子调用 `5a16c589-f377-47fa-9f2a-67110fa57534`，Prompt `easyv-chart-recommendation-planner:1`。正式回执为 `reconciliation.json`。本次验收覆盖两张屏的留存场景与当前冻结推荐对照。 [路线 B](./architecture/platform-abstraction-roadmap.md#7-b1-执行顺序与持续推进)
+执行 ID `f10ccb61-4ddb-3258-b3ee-4862e3cbcd8d`，子调用 `5a16c589-f377-47fa-9f2a-67110fa57534`，Prompt `easyv-chart-recommendation-planner:1`。正式回执为 `reconciliation.json`。本次验收覆盖两张屏的留存场景与当前冻结推荐对照。 [B1 验收回执](./acceptance/route-b1-governed-analysis-2026-11-29.md)
 
 同日通过工作台的管理员 API 实测 Prompt 从 v1 在线切换到 v2，再回退到 v1。切换期间没有重新部署 Java。上线后新执行 `4bdbb54e-0b3e-3f82-8836-c931d81824ff` 固定并使用 v2，回退后新执行 `3b6f4d3b-74c4-3499-9205-7b2ac006b24b` 固定并使用 v1。两次使用同一 V35 冻结集及专用只读专题。既有 v1 证据与新 v2 证据均保留原绑定，两次切换均有审计。临时管理员、分析员已退出和停用。当前活动版本为 v1，演练的 v2 留在不可变历史中。私有回执为 `/opt/ontology-agent-release-private/b1-benchmark-20261129/prompt-drill.json`。
 
@@ -51,19 +51,19 @@ easyv-dev 的 Web、Java API 和分析 Worker 更新到 `b1-easyv-20261129-b8868
 
 Java/Web/Cube 健康、发布 Worker 无重启，部署 JAR 与已测包摘要一致；实际统计、受限账号配置读取、审计拒绝和业务范围隔离通过。维护前完整备份可读，24 张保护表与 134 个旧产品版本指纹保持，CubeStore/Valkey 未重建。源写回与周期采集仍关闭。本地快照未同步。
 
-本次用户明确授权以 EasyV `application-test.yml` 的业务连接一次性只读采集，凭据未持久化到常驻服务；原只读账号仍缺新增四表 SELECT，后续工作台刷新须补权限。回执 `/opt/ontology-agent-releases/chart-config-20261105-e2e15d1c92/deployment-report.json`，完整备份、采集量、权限与临时连接边界见 [接入验收记录](./acceptance/easyv-chart-configuration.md)。
+本次用户明确授权以 EasyV `application-test.yml` 的业务连接一次性只读采集，凭据未持久化到常驻服务；原只读账号仍缺新增四表 SELECT，后续工作台刷新须补权限。回执 `/opt/ontology-agent-releases/chart-config-20261105-e2e15d1c92/deployment-report.json`，完整备份、采集量、权限与临时连接边界见 [接入验收记录](./acceptance/easyv-chart-configuration-2026-11-05.md)。
 
 ## 上批发布：saas-test 全量刷新与核心指标适配（2026-10-27）
 
 已按用户确认对全部已接入 saas-test 数据重新执行正式 RECONCILE：七类源、九个产品，集合 `ingest-4733cf60-513a-4415-aab1-da61b0c34128` 于 08:47:59（Asia/Shanghai）冻结。双方平台已备份并迁移至 V33，源库只读、源写回关闭，旧版本与账号／会话／动作内容保护校验通过。
 
-API 与发布 Worker 镜像／目录为 `full-refresh-20261027-d1527bb0a2`，Cube 配套模型来自该目录；Web 最终版本见 [详细回执](./acceptance/easyv-core-metrics-refresh.md)。本批来自已验证工作树而非新 Git 提交；源归档摘要、镜像 revision 与部署 JAR SHA-256 均在私有 `deployment-report.json` 中可核对。CubeStore、Valkey 保留现有容器与版本，没有顺带升级无关依赖。
+API 与发布 Worker 镜像／目录为 `full-refresh-20261027-d1527bb0a2`，Cube 配套模型来自该目录；Web 最终版本见 [详细回执](./acceptance/easyv-core-metrics-refresh-2026-10-27.md)。本批来自已验证工作树而非新 Git 提交；源归档摘要、镜像 revision 与部署 JAR SHA-256 均在私有 `deployment-report.json` 中可核对。CubeStore、Valkey 保留现有容器与版本，没有顺带升级无关依赖。
 
-完整采集结果、唯一源空核心块、公司及本地备份、快照范围核验和实际页面证据见 [全量刷新回执](./acceptance/easyv-core-metrics-refresh.md)。公司只做部署健康与认证检查，真实业务页面在同步后的本地快照验证。
+完整采集结果、唯一源空核心块、公司及本地备份、快照范围核验和实际页面证据见 [全量刷新回执](./acceptance/easyv-core-metrics-refresh-2026-10-27.md)。公司只做部署健康与认证检查，真实业务页面在同步后的本地快照验证。
 
 ## 上批发布：D2 按需生成失败巡检（2026-10-23）
 
-Web、API/分析 Worker 与发布 Worker 已更新为 `d-inspection-d5f6ff9`，代码提交 `d5f6ff9abca9caedabcbf3963a4e3995008c8712`。工作台首页增加生成失败巡检入口，沿用正式对象查询的成员资格和账号范围，区分转为失败、首次可见、前后均失败；完整统计后分页展示，并支持把任务/应用问题预填到后续分析。具体口径、权限、完整查询边界和未闭环项见 [D 推进记录](./acceptance/d-operations-plan.md)。
+Web、API/分析 Worker 与发布 Worker 已更新为 `d-inspection-d5f6ff9`，代码提交 `d5f6ff9abca9caedabcbf3963a4e3995008c8712`。工作台首页增加生成失败巡检入口，沿用正式对象查询的成员资格和账号范围，区分转为失败、首次可见、前后均失败；完整统计后分页展示，并支持把任务/应用问题预填到后续分析。具体口径、权限、完整查询边界和未闭环项见 [D 推进记录](./plans/d-batch-screen-review-plan-2026-10-31.md)。
 
 源归档、已测 JAR SHA-256 与 Java/Web OCI revision 一致，更新前无活动分析或发布任务。Web/backend/Cube healthy、EasyV health UP、登录页 200；Java 与 BFF 巡检接口匿名请求均为 401。发布 Worker RestartCount=0、每日清理保持；四个基础设施容器 ID 不变。沿用 V32，无迁移、采集、源写回或手动清理，源周期采集仍关闭。
 
@@ -71,7 +71,7 @@ Web、API/分析 Worker 与发布 Worker 已更新为 `d-inspection-d5f6ff9`，�
 
 ## 上批发布：D1 数据健康（2026-10-22）
 
-Web、API/分析 Worker 与发布 Worker 已更新为 `d-health-ddaff72`，代码提交 `ddaff72926d0250c5129b0132551ef0c3359a14e`。新增只读健康视图，独立展示每类产品的最近成功检查、发布与原输入采集时间，最新任务失败时仍保留上一发布依据。代码、契约、验证及下一场景见 [D 推进记录](./acceptance/d-operations-plan.md)。
+Web、API/分析 Worker 与发布 Worker 已更新为 `d-health-ddaff72`，代码提交 `ddaff72926d0250c5129b0132551ef0c3359a14e`。新增只读健康视图，独立展示每类产品的最近成功检查、发布与原输入采集时间，最新任务失败时仍保留上一发布依据。代码、契约、验证及下一场景见 [D 推进记录](./plans/d-batch-screen-review-plan-2026-10-31.md)。
 
 源归档、已测 JAR SHA-256 与 Java/Web OCI revision 一致，服务更新前无活动分析/发布任务。Web/backend/Cube healthy、EasyV health UP、登录页 200；Java 与 BFF 的健康元数据入口匿名请求均为 401。发布 Worker RestartCount=0，清理仍启用；四个基础设施容器 ID 保持，Cube 挂载不变。沿用 V32，没有再次迁移、采集、源写回或清理。
 
@@ -85,7 +85,7 @@ Web、API/分析 Worker 与发布 Worker 已发布 `c-workspace-de976ea`，提�
 
 公司 C 写回适配器代码已发布，但 `EASYV_ACTION_ENABLED` 未启用，不能把本地授权测试源写回证据当作公司已开通。采集保持手动，发布 Worker 的清理配置实测为 30 天、最近 5 个版本，03:00 Asia/Shanghai。未重新采集、修改源数据或执行清理。应用回退沿上一版目录和镜像；V32 是新增动作表，不自动 restore。
 
-同日按用户要求将公司全部 13 个 frozen 集合及依赖导入本地，逐表校验通过，账号与分析历史保持；同步与 D 的首批目标见 [D 推进记录](./acceptance/d-operations-plan.md)。
+同日按用户要求将公司全部 13 个 frozen 集合及依赖导入本地，逐表校验通过，账号与分析历史保持；同步与 D 的首批目标见 [D 推进记录](./plans/d-batch-screen-review-plan-2026-10-31.md)。
 
 ## 上批发布：D 血缘采集与发布时点（2026-10-13）
 
@@ -97,13 +97,13 @@ Web/backend/Cube healthy、EasyV health UP、登录页 200，源归档/已测 JA
 
 Web/API/分析 Worker 已发布 `b-object-complete-0865f53`，提交 `0865f53721ea1bfb633203a87fe3006d41c42a61`；关联统计、指标计算依据和一跳关联下钻已上线。Cube 仅同步本体描述，挂载 `/opt/ontology-agent-releases/b-object-complete-0865f53/cube/conf`。Web/backend/Cube healthy、EasyV health UP、登录页 200；源归档/已测 JAR SHA-256 与 OCI revision 一致，其余四容器（release-worker、两个 Cube Store、Valkey）ID/启动时间保持。V31 未迁移，未采集、清理或重复公司业务问题，手动采集和 03:00 Asia/Shanghai 每日清理保持。
 
-回执 `/opt/ontology-agent-releases/b-object-complete-0865f53/deployment-report.json`，私有配置沿用原位置。回退 Web/backend 使用上一版 `b-period-timeline-3ffa9af` 镜像及其发布目录；Cube 配置回退到 `quality-b-semantics-d699c66` 目录。数据库不变。B 工程关闭范围、业务评分依赖及本地生产构建浏览器实测/开发模式限制见 [收尾验收](./acceptance/b-closeout.md)。
+回执 `/opt/ontology-agent-releases/b-object-complete-0865f53/deployment-report.json`，私有配置沿用原位置。回退 Web/backend 使用上一版 `b-period-timeline-3ffa9af` 镜像及其发布目录；Cube 配置回退到 `quality-b-semantics-d699c66` 目录。数据库不变。B 工程关闭范围、业务评分依赖及本地生产构建浏览器实测/开发模式限制见 [收尾验收](./acceptance/b-closeout-2026-10-13.md)。
 
 ## 上批发布：时间段下钻与操作记录时间线（2026-10-12）
 
 Web 与 Java API/分析 Worker 已发布 `b-period-timeline-3ffa9af`，提交 `3ffa9af6f326091729af5b353f15576cd3d5aebd`。公司只核对健康和部署边界：Web/backend/Cube healthy、EasyV health UP、登录页 HTTP 200；源归档/已测 JAR SHA-256 和 OCI revision 一致，其余五个服务（含发布 Worker）ID/镜像/启动时间保持。V31 沿用，没有迁移、采集、清理或重复公司业务问题。发布 Worker 仍为 `current-data-retention-524f4c3`；手动采集与 03:00 Asia/Shanghai 每日清理设置保持。
 
-发布目录 `/opt/ontology-agent-releases/b-period-timeline-3ffa9af`，回执 `deployment-report.json`；私有配置仍为 `/opt/ontology-agent-release-private/chart-preview-57d159e.env`。只回退应用时，从上批目录同时恢复 Web/backend 的 `current-data-retention-524f4c3` 镜像即可，数据库不变。业务和评审边界见 [B 收尾验收](./acceptance/b-closeout.md)。
+发布目录 `/opt/ontology-agent-releases/b-period-timeline-3ffa9af`，回执 `deployment-report.json`；私有配置仍为 `/opt/ontology-agent-release-private/chart-preview-57d159e.env`。只回退应用时，从上批目录同时恢复 Web/backend 的 `current-data-retention-524f4c3` 镜像即可，数据库不变。业务和评审边界见 [B 收尾验收](./acceptance/b-closeout-2026-10-13.md)。
 
 ## 上批发布：最新对象与版本清理（2026-10-12）
 
@@ -117,7 +117,7 @@ Web 与 Java API/分析 Worker 已发布 `b-period-timeline-3ffa9af`，提交 `3
 
 ## 前批发布：原型业务语义（2026-10-11，历史记录）
 
-2026-10-12 的“当前对象读最新数据、增量无变化复用”与周期入队、版本清理见下方版本保留说明。发布需先备份并迁移 V29/V30/V31，再同步升级 Java API/Worker 与 Web；按用户选择继续手动采集，单独启用每日清理。当前本地对象验收见 [运行记录 §14.22](./acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#1422-当前对象与增量无变化复用2026-10-12本地实现)。下面公司版本与回执保留原日期，本批发布回执另行追加。
+2026-10-12 的“当前对象读最新数据、增量无变化复用”与周期入队、版本清理见下方版本保留说明。发布需先备份并迁移 V29/V30/V31，再同步升级 Java API/Worker 与 Web；按用户选择继续手动采集，单独启用每日清理。当前本地对象验收见 [运行记录 §14.22](./archive/ontology-agent-runtime-log-2026-10-19.md#1422-当前对象与增量无变化复用2026-10-12本地实现)。下面公司版本与回执保留原日期，本批发布回执另行追加。
 
 当前 backend 已追加发布为 `quality-b-explain-ab58198`（提交 `ab58198f3c6a8f6bd3992ca6028220486f02cf1b`），修正候选不足凑数、未读内容作为建议依据、系列/槽位及共同单位比较的解释边界。源归档与已测 JAR 哈希核对、OCI revision、公司 backend/Web/Cube health 均通过；回执 `/opt/ontology-agent-releases/quality-b-explain-ab58198/deployment-report.json` 确认只更换 backend，其他六服务 ID/镜像/启动时间保持。Web 与 release-worker 仍为下述 `quality-b-semantics-d699c66`，Cube 配置也保持下述目录，未重复迁移或采集。业务解释在本地三场景完成复验，101 对象行、326 业务字段与同冻结 SQL 一致；详情默认显示业务名与说明，保留可展开的内部记录信息。该核对不代表完整 B 或实际编辑效果已通过。
 
@@ -146,7 +146,7 @@ scripts/easyv-dev health
 
 ## 前批发布：对象详情（2026-10-11，历史记录）
 
-- Web 与 Java API/分析 Worker 已更新为 `quality-b-detail-e99b432`，Web/backend/Cube healthy；独立 release-worker 保持 `quality-b-review-2ee0d0183a`（running，无 health probe）。本批修正支撑对象详情及关联预览仍直接显示理解 JSON/组件引用的问题，业务内容复用后端呈现，原始字段与冻结引用保留。146 项相关 Java 测试及 package、Web 174 项通过/5 项可选容器跳过、TypeScript 与生产构建通过；6 条本地真实详情经同冻结 SQL 核对，浏览器展开源文一致。只进行公司健康检查，不重复同题。平台库沿用 V27，未迁移或补采；真实约束样例、分类校准、实际屏幕效果与真人评审仍待闭环，见 [质量实施记录](./acceptance/easyv-quality-p0-implementation.md)。
+- Web 与 Java API/分析 Worker 已更新为 `quality-b-detail-e99b432`，Web/backend/Cube healthy；独立 release-worker 保持 `quality-b-review-2ee0d0183a`（running，无 health probe）。本批修正支撑对象详情及关联预览仍直接显示理解 JSON/组件引用的问题，业务内容复用后端呈现，原始字段与冻结引用保留。146 项相关 Java 测试及 package、Web 174 项通过/5 项可选容器跳过、TypeScript 与生产构建通过；6 条本地真实详情经同冻结 SQL 核对，浏览器展开源文一致。只进行公司健康检查，不重复同题。平台库沿用 V27，未迁移或补采；真实约束样例、分类校准、实际屏幕效果与真人评审仍待闭环，见 [质量实施记录](./acceptance/easyv-quality-p0-2026-10-10.md)。
 - 本次发布目录 `/opt/ontology-agent-releases/quality-b-detail-e99b432`；源归档与已测 JAR 哈希经服务器核对，Java/Web 镜像 revision 为 `e99b4325a67b70ac0dfaabf379efa142d8f07a12`，Web 在服务器以同一归档构建。`.env.easyv-dev` 仍使用私有 `/opt/ontology-agent-release-private/chart-preview-57d159e.env`；发布显式指定实际 Web/Java 镜像。七服务回执确认只有 Web/backend 更换，其余五个服务容器与启动时间保持，Cube 挂载沿用原发布。旧 `/opt/ontology-agent` 是历史 checkout，不作为当前发布目录。
 - Web 远端绑定 `127.0.0.1:3100`，Java 8080；保持 loopback。个人验证从本机 SSH 隧道访问 [工作台](http://127.0.0.1:3100/workspace)：
 
@@ -335,7 +335,7 @@ unset EASYV_POSTGRES_JDBC_URL EASYV_POSTGRES_USERNAME EASYV_POSTGRES_PASSWORD \
 
 UI 审查范围限于分析对话状态和基础控件：项目已通过 `components.json` 接入 shadcn/ui，但 `src/components/ui` 与 `src/app/_components/workbench` 存在并行 Button/Field 实现。后续优先收敛基础控件与间距，再统一提交、等待、执行、完成、失败和断连的反馈，最后逐页替换；本次未实施整个前端重构。发送后底部输入框附近的可见空间和图表初始化尺寸需在后续对话布局审查中验证。
 
-2026-10-03 状态核对：本地已有 `85b12ce`（shadcn/ui + AI Elements 基座）和 `e9c770c`（三栏工作台与分析会话迁移）。本次 Web 门禁 101 通过、5 个可选容器测试跳过，tsc/生产构建通过，lint 0 错误、9 条 warning。首次拉取遇到 GitHub DNS 故障，后续 `git pull --ff-only` 成功，当前 `main` 为 `e9c770c`。easyv-dev SSH 和内网数据库仍不可达，未核实或发布新版 UI；用户要求先使用本地库，已通过正式迁移初始化独立 `ontology_agent_local` 至 V21，Web 使用本地端口 3000。此库不含内网历史会话和 EasyV 业务 facts；上面的部署镜像与浏览器证据均保留其历史日期。当前验收及下一业务目标见 [Ontology Agent Runtime §12](./acceptance/archive/ontology-agent-runtime-2026-09-10-log.md#12-进度核对与交付记录起始于-2026-10-03)。
+2026-10-03 状态核对：本地已有 `85b12ce`（shadcn/ui + AI Elements 基座）和 `e9c770c`（三栏工作台与分析会话迁移）。本次 Web 门禁 101 通过、5 个可选容器测试跳过，tsc/生产构建通过，lint 0 错误、9 条 warning。首次拉取遇到 GitHub DNS 故障，后续 `git pull --ff-only` 成功，当前 `main` 为 `e9c770c`。easyv-dev SSH 和内网数据库仍不可达，未核实或发布新版 UI；用户要求先使用本地库，已通过正式迁移初始化独立 `ontology_agent_local` 至 V21，Web 使用本地端口 3000。此库不含内网历史会话和 EasyV 业务 facts；上面的部署镜像与浏览器证据均保留其历史日期。当前验收及下一业务目标见 [Ontology Agent Runtime §12](./archive/ontology-agent-runtime-log-2026-10-19.md#12-进度核对与交付记录起始于-2026-10-03)。
 
 2026-10-04 本地未就绪状态复验：初次执行缺少已发布本体或数据集时，Java 表单入口以 303 返回分析对话，Web 显示“分析暂未就绪”、保留原问题、停止自动提交；管理员可进入模型管理或数据接入，其他用户收到联系管理员的说明。错误码和 traceId 默认收起，点击“重新检查”仍使用正式执行入口。真实本地会话 `323fdbc5-081b-4ffc-a01d-4b8c959c43f6` 已验证自动提交、重新检查和展开诊断，均留在工作台；复验 traceId 为 `a466f19e-7b60-4070-bd7c-331dd9e69981`。相关 Java 控制器测试 10 通过、Web 对话测试 7 通过。本地仍没有已发布本体与 EasyV 业务 facts，未宣称分析成功或远端发布。
 
