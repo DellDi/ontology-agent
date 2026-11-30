@@ -44,6 +44,41 @@ test('EasyV 接入入口覆盖本体声明的所有数据产品', async () => {
   assert.deepEqual(configured, [...declared, 'easyv-scheme-library'].sort());
 });
 
+test('easyv-dev 源写回默认关闭，仅后端接收显式配置', async () => {
+  const env = {
+    PATH: process.env.PATH,
+    CUBE_DB_HOST: 'platform-fixture',
+    CUBE_DB_PORT: '5432',
+    CUBE_DB_NAME: 'platform-fixture',
+  };
+  const writeback = {
+    EASYV_ACTION_ENABLED: 'true',
+    EASYV_ACTION_JDBC_URL: 'jdbc:postgresql://source-fixture:5432/easyv',
+    EASYV_ACTION_USERNAME: 'fixture-writer',
+    EASYV_ACTION_PASSWORD: 'fixture-password',
+    EASYV_ACTION_SCHEMA: 'fixture_schema',
+    EASYV_ACTION_REDIS_URL: 'redis://source-cache-fixture:6379/1',
+  };
+  const args = ['compose', '-f', 'compose.easyv-dev.yaml', '--env-file', '.env.easyv-dev.example',
+    '--profile', '*', 'config', '--format', 'json'];
+  const render = async fixture => {
+    const { stdout } = await execFileAsync('docker', args, { cwd: ROOT, env: fixture });
+    return JSON.parse(stdout).services;
+  };
+  const defaults = await render(env);
+  assert.equal(defaults.backend.environment.EASYV_ACTION_ENABLED, 'false');
+  assert.equal(defaults.backend.environment.EASYV_ACTION_JDBC_URL, '');
+
+  const configured = await render({ ...env, ...writeback });
+  for (const [key, value] of Object.entries(writeback)) {
+    assert.equal(configured.backend.environment[key], value, key);
+  }
+  for (const [service, config] of Object.entries(configured)) {
+    if (service === 'backend') continue;
+    assert.ok(!Object.keys(config.environment ?? {}).some(key => key.startsWith('EASYV_ACTION_')), service);
+  }
+});
+
 async function dc(...args) {
   return execFileAsync('docker', ['compose', ...COMPOSE_ARGS, ...args], { cwd: ROOT });
 }

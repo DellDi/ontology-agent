@@ -61,6 +61,13 @@ services:
       LLM_PROVIDER_STRUCTURED_OUTPUT: ${LLM_PROVIDER_STRUCTURED_OUTPUT:-native-json-schema}
       EASYV_DOMAIN_ENABLED: "true"
       EASYV_POSTGRES_ENABLED: "false"
+      # 独立的业务源写回连接，仅注入动作 API 所在的 backend。
+      EASYV_ACTION_ENABLED: ${EASYV_ACTION_ENABLED:-false}
+      EASYV_ACTION_JDBC_URL: ${EASYV_ACTION_JDBC_URL:-}
+      EASYV_ACTION_USERNAME: ${EASYV_ACTION_USERNAME:-}
+      EASYV_ACTION_PASSWORD: ${EASYV_ACTION_PASSWORD:-}
+      EASYV_ACTION_SCHEMA: ${EASYV_ACTION_SCHEMA:-easyv_saas}
+      EASYV_ACTION_REDIS_URL: ${EASYV_ACTION_REDIS_URL:-}
       # 物业域已封存（dip3.property.enabled=false）：graph-sync 与 cube/neo4j 随域停用。
       PROPERTY_DOMAIN_ENABLED: "false"
       JAVA_WORKER_ENABLED: "true"
